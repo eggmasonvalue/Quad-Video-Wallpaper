@@ -48,7 +48,7 @@ class AboutFragment : Fragment() {
 
         setupDebugOptions()
 
-        binding.cardDebugOptions.visibility = if (preferencesManager.isUndead()) View.VISIBLE else View.GONE
+        binding.cardDebugOptions.visibility = View.VISIBLE
     }
 
     private fun setupDebugOptions() {
@@ -113,12 +113,9 @@ class AboutFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        binding.cardDebugOptions.visibility = if (preferencesManager.isUndead()) View.VISIBLE else View.GONE
-        
-        if (preferencesManager.isUndead()) {
-            updateLogButtonsState()
-            binding.switchEnableLogging.isChecked = preferencesManager.isLoggingEnabled()
-        }
+        binding.cardDebugOptions.visibility = View.VISIBLE
+        updateLogButtonsState()
+        binding.switchEnableLogging.isChecked = preferencesManager.isLoggingEnabled()
     }
 
     private fun updateLogButtonsState() {

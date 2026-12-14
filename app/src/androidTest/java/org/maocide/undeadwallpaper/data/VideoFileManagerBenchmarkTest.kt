@@ -1,7 +1,5 @@
 package org.maocide.undeadwallpaper.data
 
-import org.maocide.undeadwallpaper.R
-
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.util.Log
@@ -34,10 +32,10 @@ class VideoFileManagerBenchmarkTest {
         val settingsList = mutableListOf<org.maocide.undeadwallpaper.model.VideoSettings>()
         
         for (i in 0 until copyCount) {
-            val file = videoFileManager.createDefaultFileFromResource(org.maocide.undeadwallpaper.R.raw.zombillie_default)
-            if (file != null) {
-                settingsList.add(org.maocide.undeadwallpaper.model.VideoSettings(fileName = file.name, expectedFileSize = file.length()))
-            }
+            // No bundled default video is seeded any more; write a dummy file directly.
+            val file = File(videosDir, "video_bench_${i}.mp4")
+            file.writeBytes(ByteArray(4096) { it.toByte() })
+            settingsList.add(org.maocide.undeadwallpaper.model.VideoSettings(fileName = file.name, expectedFileSize = file.length()))
         }
         prefs.savePlaylistSettings(settingsList)
 

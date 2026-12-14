@@ -128,7 +128,7 @@ class PlaylistController(
                 if (isOrderChanged) {
                     isOrderChanged = false
                     saveCurrentPlaylistOrder()
-                    WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered)
+                    WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered())
                 }
             }
 
@@ -200,7 +200,7 @@ class PlaylistController(
                     if (wasActive) {
                         onVideoSelected(Uri.fromFile(reloadedNextItem.file), true)
                     } else {
-                        WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered)
+                        WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered())
                     }
                 } else {
                     if (currentPage > 0) {
@@ -222,7 +222,7 @@ class PlaylistController(
                 val nextItem = recentFilesAdapter.getItems().first()
                 onVideoSelected(Uri.fromFile(nextItem.file), true)
             } else {
-                WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered)
+                WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered())
             }
             updatePaginationUI()
         }

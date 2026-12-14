@@ -5,14 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import android.opengl.Matrix
-import androidx.core.content.ContextCompat
-import org.maocide.undeadwallpaper.R
 import org.maocide.undeadwallpaper.utils.FileLogger
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -293,9 +290,9 @@ class PreviewBadgeOverlay(private val context: Context) {
             val pillRadius = heightPx / 2f
             val strokeWidth = 2f * density
 
-            // Obsidian pill background (88% alpha)
+            // Neutral dark pill background (88% alpha)
             val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#0E1012")
+                color = Color.parseColor("#1B1B1F")
                 alpha = 224
                 style = Paint.Style.FILL
             }
@@ -307,8 +304,8 @@ class PreviewBadgeOverlay(private val context: Context) {
             )
             canvas.drawRoundRect(pillRect, pillRadius, pillRadius, bgPaint)
 
-            // Undead Lime / Icon accent border (#3DDC84 matching app icon background)
-            val accentColor = Color.parseColor("#3DDC84")
+            // Subtle neutral border (standard Material dark surface outline)
+            val accentColor = Color.parseColor("#44464A")
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = accentColor
                 style = Paint.Style.STROKE
@@ -316,7 +313,7 @@ class PreviewBadgeOverlay(private val context: Context) {
             }
             canvas.drawRoundRect(pillRect, pillRadius, pillRadius, borderPaint)
 
-            // Round Zombillie Avatar
+            // Simple play glyph in a neutral circle (no launcher-icon avatar)
             val pad = heightPx * 0.12f
             val iconSize = heightPx - (2f * pad)
             val iconLeft = pad
@@ -327,53 +324,45 @@ class PreviewBadgeOverlay(private val context: Context) {
             val iconCenterX = iconLeft + iconRadius
             val iconCenterY = iconTop + iconRadius
 
-            val iconDrawable = ContextCompat.getDrawable(context, R.mipmap.ic_launcher_round)
-                ?: ContextCompat.getDrawable(context, R.mipmap.ic_launcher)
-
-            if (iconDrawable != null) {
-                val clipPath = Path().apply {
-                    addCircle(iconCenterX, iconCenterY, iconRadius, Path.Direction.CW)
-                }
-                canvas.save()
-                canvas.clipPath(clipPath)
-                iconDrawable.setBounds(iconLeft.toInt(), iconTop.toInt(), iconRight.toInt(), iconBottom.toInt())
-                iconDrawable.draw(canvas)
-                canvas.restore()
-
-                // Avatar ring
-                val avatarRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = accentColor
-                    style = Paint.Style.STROKE
-                    this.strokeWidth = 1.5f * density
-                }
-                canvas.drawCircle(iconCenterX, iconCenterY, iconRadius, avatarRingPaint)
+            val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#A8C7FA")
+                style = Paint.Style.FILL
             }
+            canvas.drawCircle(iconCenterX, iconCenterY, iconRadius, glyphPaint)
+
+            val triangle = android.graphics.Path().apply {
+                val triPad = iconSize * 0.30f
+                moveTo(iconCenterX - triPad * 0.6f, iconCenterY - triPad)
+                lineTo(iconCenterX - triPad * 0.6f, iconCenterY + triPad)
+                lineTo(iconCenterX + triPad, iconCenterY)
+                close()
+            }
+            val trianglePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#131316")
+                style = Paint.Style.FILL
+            }
+            canvas.drawPath(triangle, trianglePaint)
 
             // Typography
             val textLeft = iconRight + (12f * density)
 
-            // Title: UNDEAD WALLPAPER
+            // Title
             val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#F5F5F5")
+                color = Color.parseColor("#F2F2F2")
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 textSize = heightPx * 0.28f
             }
             val titleBaseline = heightPx * 0.44f
-            canvas.drawText("UNDEAD WALLPAPER", textLeft, titleBaseline, titlePaint)
+            canvas.drawText("Video Wallpaper", textLeft, titleBaseline, titlePaint)
 
-            // Subtitle: L̶I̶V̶E̶ GL U̶N̶D̶E̶A̶D̶ ENGINE
+            // Subtitle
             val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = accentColor
-                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                color = Color.parseColor("#C4C7C5")
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
                 textSize = heightPx * 0.20f
             }
             val subBaseline = heightPx * 0.76f
-            canvas.drawText(
-                "L\u0336I\u0336V\u0336E\u0336 GL U\u0336N\u0336D\u0336E\u0336A\u0336D\u0336 ENGINE",
-                textLeft,
-                subBaseline,
-                subPaint
-            )
+            canvas.drawText("LIVE PREVIEW", textLeft, subBaseline, subPaint)
 
             return bitmap
         }

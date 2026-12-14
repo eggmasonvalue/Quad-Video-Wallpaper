@@ -3,8 +3,6 @@ package org.maocide.undeadwallpaper.model
 import android.content.Context
 import org.maocide.undeadwallpaper.R
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.Transient
-import kotlin.math.pow
 
 @Serializable
 data class VideoSettings(
@@ -29,6 +27,13 @@ data class VideoSettings(
     val fps: Int? = null,
     val flipHorizontal: Boolean = false,
     val flipVertical: Boolean = false,
+    /**
+     * The wallpaper slot this entry belongs to. Entries are keyed by
+     * (slot, fileName) so the same physical file can be tuned differently
+     * per slot. Legacy JSON without this field decodes as HOME_LIGHT.
+     */
+    val slot: WallpaperSlot = WallpaperSlot.HOME_LIGHT,
+    /** Legacy pagination bridge for the pre-slot UI; new code must use [slot]. */
     val page: Int = 0
 ) {
     fun getEffectiveDisplayName(): String {
@@ -63,7 +68,7 @@ data class VideoSettings(
             changedLabels.add(context.getString(R.string.breadcrumb_colors))
         }
         if (flipHorizontal != defaultSettings.flipHorizontal || flipVertical != defaultSettings.flipVertical) {
-            changedLabels.add("Flipped")
+            changedLabels.add(context.getString(R.string.breadcrumb_flipped))
         }
 
         if (changedLabels.isEmpty()) {

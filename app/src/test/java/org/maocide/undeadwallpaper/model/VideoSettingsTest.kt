@@ -1,5 +1,9 @@
 package org.maocide.undeadwallpaper.model
 
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -95,5 +99,46 @@ class VideoSettingsTest {
         assertFalse(base.hasSameVisualTransformsAs(contrasted))
         assertFalse(base.hasSameVisualTransformsAs(desaturated))
         assertFalse(base.hasSameVisualTransformsAs(fitMode))
+    }
+
+    @Test
+    fun `slot defaults to HOME_LIGHT`() {
+        val settings = VideoSettings(fileName = "clip.mp4")
+        assertEquals(WallpaperSlot.HOME_LIGHT, settings.slot)
+    }
+
+    @Test
+    fun `same file can carry independent per-slot settings`() {
+        val homeLight = VideoSettings(fileName = "clip.mp4", slot = WallpaperSlot.HOME_LIGHT, zoom = 1.2f)
+        val lockDark = homeLight.copy(slot = WallpaperSlot.LOCK_DARK, zoom = 0.8f)
+
+        assertEquals("clip.mp4", lockDark.fileName)
+        assertEquals(WallpaperSlot.LOCK_DARK, lockDark.slot)
+        // Tuning one slot must not change the other slot's entry.
+        assertEquals(1.2f, homeLight.zoom, 0.001f)
+        assertEquals(0.8f, lockDark.zoom, 0.001f)
+        assertFalse(homeLight.hasSameVisualTransformsAs(lockDark))
+    }
+
+    @Test
+    fun `legacy JSON without slot decodes as HOME_LIGHT`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val legacyJson = """[{"fileName":"sample.mp4","brightness":1.2}]"""
+        val decoded = json.decodeFromString<List<VideoSettings>>(legacyJson)
+        assertEquals(1, decoded.size)
+        assertEquals(WallpaperSlot.HOME_LIGHT, decoded[0].slot)
+    }
+
+    @Test
+    fun `slot round-trips through serialization`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val original = VideoSettings(
+            fileName = "clip.mp4",
+            slot = WallpaperSlot.LOCK_DARK,
+            zoom = 1.5f
+        )
+        val encoded = json.encodeToString(original)
+        val decoded = json.decodeFromString<VideoSettings>(encoded)
+        assertEquals(original, decoded)
     }
 }

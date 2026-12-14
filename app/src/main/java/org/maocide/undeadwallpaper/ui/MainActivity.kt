@@ -5,6 +5,7 @@ import org.maocide.undeadwallpaper.databinding.ActivityMainBinding
 import org.maocide.undeadwallpaper.R
 
 import org.maocide.undeadwallpaper.data.PreferencesManager
+import org.maocide.undeadwallpaper.model.WallpaperSlot
 import org.maocide.undeadwallpaper.event.WallpaperEvent
 import org.maocide.undeadwallpaper.event.WallpaperEventBus
 import org.maocide.undeadwallpaper.service.UndeadWallpaperService
@@ -69,8 +70,7 @@ class MainActivity : AppCompatActivity() {
         preferencesManager = PreferencesManager(this)
 
         tombstoneController = TombstoneController(
-            fab = binding.fabSetWallpaper,
-            preferencesManager = preferencesManager
+            fab = binding.fabSetWallpaper
         ).apply {
             setup()
         }
@@ -82,7 +82,7 @@ class MainActivity : AppCompatActivity() {
                 if (videoUri != null) {
                     preferencesManager.saveActiveVideoUri(videoUri.toString())
                     preferencesManager.saveAnchorVideoUri(videoUri.toString())
-                    WallpaperEventBus.emit(WallpaperEvent.VideoUriChanged)
+                    WallpaperEventBus.emit(WallpaperEvent.SlotVideoChanged(WallpaperSlot.HOME_LIGHT))
 
                     if (tombstoneController.isBroken) {
                         Snackbar.make(

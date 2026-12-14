@@ -17,7 +17,7 @@ import java.util.Locale
  */
 object FileLogger {
 
-    private const val LOG_FILE_NAME = "undead_wallpaper_log.txt"
+    private const val LOG_FILE_NAME = "video_wallpaper_log.txt"
     private var logFile: File? = null
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
     private var isInitialized = false

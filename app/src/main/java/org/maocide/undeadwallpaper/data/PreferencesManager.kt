@@ -1,27 +1,66 @@
 package org.maocide.undeadwallpaper.data
 
-import org.maocide.undeadwallpaper.model.PlaybackMode
-import org.maocide.undeadwallpaper.model.ScalingMode
-import org.maocide.undeadwallpaper.model.StartTime
-import org.maocide.undeadwallpaper.model.StatusBarColor
-import org.maocide.undeadwallpaper.model.KineticEffectType
-
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.Uri
+import android.os.Environment
+import android.os.UserManager
 import androidx.core.content.edit
-import org.maocide.undeadwallpaper.model.VideoSettings
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
-import android.net.Uri
+import org.maocide.undeadwallpaper.model.KineticEffectType
+import org.maocide.undeadwallpaper.model.PlaybackMode
+import org.maocide.undeadwallpaper.model.ScalingMode
+import org.maocide.undeadwallpaper.model.SlotTarget
+import org.maocide.undeadwallpaper.model.SlotState
+import org.maocide.undeadwallpaper.model.StartTime
+import org.maocide.undeadwallpaper.model.UiModeKind
+import org.maocide.undeadwallpaper.model.StatusBarColor
+import org.maocide.undeadwallpaper.model.VideoSettings
+import org.maocide.undeadwallpaper.model.WallpaperSlot
 import org.maocide.undeadwallpaper.utils.FileLogger
 import java.io.File
+import kotlinx.serialization.Serializable
+
+/**
+ * Serialized form of the per-slot store: the 4 slots' [SlotState] plus the
+ * slot the system wallpaper preview should show. Sealed (HMAC) together
+ * with the playlist JSON — see [PreferencesManager].
+ * Entries are stored as a list sorted by slot ordinal for a canonical encoding.
+ */
+@Serializable
+data class SlotSettingsBlob(
+    val previewSlot: WallpaperSlot = WallpaperSlot.HOME_LIGHT,
+    val slots: List<SlotEntry> = emptyList()
+) {
+    @Serializable
+    data class SlotEntry(val slot: WallpaperSlot, val state: SlotState)
+
+    fun stateFor(slot: WallpaperSlot): SlotState =
+        slots.firstOrNull { it.slot == slot }?.state ?: SlotState()
+
+    fun withState(slot: WallpaperSlot, state: SlotState): SlotSettingsBlob {
+        val updated = slots.filter { it.slot != slot } + SlotEntry(slot, state)
+        return copy(slots = updated.sortedBy { it.slot.ordinal })
+    }
+}
 
 /**
  * Manages SharedPreferences for the application.
- * This class encapsulates the logic for storing and retrieving user preferences.
  *
- * @param context The application context.
+ * Integrity model: the playlist JSON and the per-slot settings blob are
+ * HMAC-sealed (ConfigChecksumHelper V2) and are ALWAYS written together in
+ * a single atomic `SharedPreferences.Editor.commit()` under the
+ * process-wide [prefsLock]. The engine (playback thread), UI and IO
+ * maintenance threads each construct their own PreferencesManager, so the
+ * lock is shared via the companion object — a torn payload/CRC pair can
+ * never be observed, which previously wiped the whole configuration.
+ *
+ * Per-slot state (active video, anchor video, playback mode) lives in the
+ * sealed blob; per-video transforms live in the playlist JSON keyed by
+ * (slot, fileName). Legacy global accessors are thin bridges onto
+ * [WallpaperSlot.HOME_LIGHT] for the not-yet-replaced UI.
  */
 class PreferencesManager(private val context: Context, prefsName: String = PREFS_NAME) {
 
@@ -30,18 +69,25 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
 
     private val jsonParser = Json { ignoreUnknownKeys = true }
 
+    // Guarded by prefsLock.
     private var cachedPlaylistSettingsString: String? = null
     private var cachedPlaylistSettings: List<VideoSettings>? = null
 
     private val checksumHelper = ConfigChecksumHelper()
 
     companion object {
+        /** Process-wide lock: every sealed read/write is synchronized on this single monitor. */
+        private val prefsLock = Any()
+
         private const val TAG = "PreferencesManager"
         private const val PREFS_NAME = "DEFAULT"
+        private const val VIDEOS_DIR_NAME = "videos"
+
+        // Legacy global keys, read once during migration into the slot store.
         private const val KEY_VIDEO_URI = "video_uri"
         private const val KEY_ANCHOR_VIDEO_URI = "anchor_video_uri"
-        private const val KEY_LOGGING_ENABLED = "logging_enabled"
         private const val KEY_PLAYBACK_MODE = "playback_mode"
+        private const val KEY_RECENT_FILES_LIST = "recent_files_list"
         private const val KEY_SCALING_MODE = "scaling_mode"
         private const val KEY_POSITION_X = "video_position_x"
         private const val KEY_POSITION_Y = "video_position_y"
@@ -49,101 +95,220 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
         private const val KEY_BRIGHTNESS = "video_brightness"
         private const val KEY_ROTATION = "video_rotation"
 
-        private const val KEY_STATUSBAR_COLOR = "statusbar_color"
-
-        private const val KEY_START_TIME = "start_time"
-
-        private const val KEY_RECENT_FILES_LIST = "recent_files_list"
         private const val KEY_PLAYLIST_SETTINGS = "playlist_settings"
+        private const val KEY_SLOT_SETTINGS = "slot_settings_v2"
         private const val KEY_ACTIVE_PAGE = "active_page"
 
+        private const val KEY_LOGGING_ENABLED = "logging_enabled"
+        private const val KEY_STATUSBAR_COLOR = "statusbar_color"
+        private const val KEY_START_TIME = "start_time"
         private const val KEY_PARALLAX_ENABLED = "parallax_enabled"
         private const val KEY_PARALLAX_STRENGTH = "parallax_strength"
         private const val KEY_FLOATING_PREVIEW_ENABLED = "floating_preview_enabled"
-
         private const val KEY_KINETIC_EFFECT_TYPE = "kinetic_effect_type"
         private const val KEY_KINETIC_INTENSITY = "kinetic_intensity"
         private const val KEY_KINETIC_HAPTICS_ENABLED = "kinetic_haptics_enabled"
 
-        const val KEY_TOMBSTONE_LEAN_ANGLE = "tombstone_lean_angle"
-        const val KEY_TOMBSTONE_IS_BROKEN = "tombstone_is_broken"
-        const val KEY_TOMBSTONE_MANUAL_TAP_COUNT = "tombstone_manual_tap_count"
-
         const val KEY_RAW_SCREEN_LONG_SIDE = "raw_screen_long_side"
         const val KEY_RAW_SCREEN_SHORT_SIDE = "raw_screen_short_side"
-
-        // Transient State for ConfigCRC
-        private var transientIsUndead = false
     }
 
     init {
-        migrateToPerVideoSettings()
-        migrateParallaxSettings()
-        migrateIntegritySeal()
-    }
-
-    private fun migrateIntegritySeal() {
-        val hasHardwareKey = checksumHelper.hasHardwareKey()
-        val storedChecksum = sharedPrefs.getString(ConfigChecksumHelper.KEY_CONFIG_CRC, null)
-        val hasChecksum = storedChecksum != null
-
-        when (hasHardwareKey to hasChecksum) {
-            false to false -> {
-                // Genuine 1.4.0 Upgrade (First-time initialization)
-                val rawUri = sharedPrefs.getString(KEY_VIDEO_URI, null)
-                if (rawUri == "null" || rawUri.isNullOrBlank()) {
-                    sharedPrefs.edit(commit = true) { remove(KEY_VIDEO_URI) }
-                }
+        if (isUserUnlocked()) {
+            synchronized(prefsLock) {
+                // A key must exist before any sealed write (migrations included).
                 checksumHelper.generateHardwareKey()
-                updateSeal()
-            }
-
-            true to true -> {
-                // Normal Steady State
-                val playlistJson = sharedPrefs.getString(KEY_PLAYLIST_SETTINGS, null)
-                val activeUri = sharedPrefs.getString(KEY_VIDEO_URI, null)
-                if (!checksumHelper.verifyChecksum(playlistJson, activeUri, storedChecksum)) {
-                    FileLogger.e(TAG, "Config checksum mismatch on boot, restoring defaults.")
-                    resetCorruptedPrefs()
-                }
-            }
-
-            true to false -> {
-                // Unverified migration state
-                FileLogger.e(TAG, "Config checksum missing on migration, resetting state.")
-                resetCorruptedPrefs()
-            }
-
-            false to true -> {
-                // Orphaned configuration state
-                FileLogger.e(TAG, "Unrecognized configuration state, restoring defaults.")
-                resetCorruptedPrefs()
+                migrateSlotSeal()
+                migrateToPerVideoSettings()
+                migrateParallaxSettings()
+                cleanupLegacyGlobalKeys()
             }
         }
     }
 
-    private fun updateSeal() {
-        val playlistJson = sharedPrefs.getString(KEY_PLAYLIST_SETTINGS, null)
-        val activeUri = sharedPrefs.getString(KEY_VIDEO_URI, null)
-        val checksum = checksumHelper.computeChecksum(playlistJson, activeUri)
+    // ---------------------------------------------------------------------------------------------
+    // Direct Boot guard
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * True once credential-encrypted storage is available. Before unlock,
+     * sealed reads return empty/defaults and writes are dropped instead of
+     * tripping the corruption path against inaccessible storage.
+     */
+    private fun isUserUnlocked(): Boolean = try {
+        (context.getSystemService(Context.USER_SERVICE) as? UserManager)?.isUserUnlocked ?: true
+    } catch (_: Exception) {
+        true
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Sealed store internals (all require prefsLock held)
+    // ---------------------------------------------------------------------------------------------
+
+    private data class SealedSnapshot(
+        val playlist: List<VideoSettings>,
+        val blob: SlotSettingsBlob
+    )
+
+    private fun rawPlaylistJsonLocked(): String? = sharedPrefs.getString(KEY_PLAYLIST_SETTINGS, null)
+
+    private fun rawSlotJsonLocked(): String? = sharedPrefs.getString(KEY_SLOT_SETTINGS, null)
+
+    private fun parseSlotBlobLocked(json: String?): SlotSettingsBlob {
+        if (json.isNullOrBlank()) return SlotSettingsBlob()
+        return try {
+            jsonParser.decodeFromString<SlotSettingsBlob>(json)
+        } catch (_: Exception) {
+            SlotSettingsBlob()
+        }
+    }
+
+    private fun readSlotBlobRawLocked(): SlotSettingsBlob = parseSlotBlobLocked(rawSlotJsonLocked())
+
+    /**
+     * Single atomic sealed write: playlist + slot blob + fresh HMAC, one commit.
+     * Pass the exact playlist JSON string that should be stored (null removes the key).
+     */
+    private fun writeSealedLocked(playlistJson: String?, blob: SlotSettingsBlob) {
+        val canonicalBlob = blob.copy(slots = blob.slots.sortedBy { it.slot.ordinal })
+        val slotJson = jsonParser.encodeToString(canonicalBlob)
+        val seal = checksumHelper.computeChecksumV2(playlistJson, slotJson)
         sharedPrefs.edit(commit = true) {
-            putString(ConfigChecksumHelper.KEY_CONFIG_CRC, checksum)
+            if (playlistJson == null) {
+                remove(KEY_PLAYLIST_SETTINGS)
+            } else {
+                putString(KEY_PLAYLIST_SETTINGS, playlistJson)
+            }
+            putString(KEY_SLOT_SETTINGS, slotJson)
+            putString(ConfigChecksumHelper.KEY_CONFIG_CRC, seal)
         }
     }
 
-    private fun resetCorruptedPrefs() {
+    private fun savePlaylistLocked(playlist: List<VideoSettings>) {
+        val jsonString = jsonParser.encodeToString(playlist)
+        cachedPlaylistSettingsString = jsonString
+        cachedPlaylistSettings = playlist
+        writeSealedLocked(jsonString, readSlotBlobRawLocked())
+    }
+
+    private fun verifySealLocked(): Boolean {
+        val storedChecksum = sharedPrefs.getString(ConfigChecksumHelper.KEY_CONFIG_CRC, null)
+        return checksumHelper.verifyChecksumV2(rawPlaylistJsonLocked(), rawSlotJsonLocked(), storedChecksum)
+    }
+
+    /** Verified snapshot of both sealed payloads. Caller must hold [prefsLock]. */
+    private fun readSealedSnapshotLocked(): SealedSnapshot {
+        if (!verifySealLocked()) {
+            FileLogger.e(TAG, "Config checksum mismatch, restoring defaults.")
+            resetCorruptedPrefsLocked()
+            return SealedSnapshot(emptyList(), SlotSettingsBlob())
+        }
+        val playlistJson = rawPlaylistJsonLocked()
+        val playlist: List<VideoSettings> = when {
+            playlistJson.isNullOrBlank() -> {
+                cachedPlaylistSettingsString = null
+                cachedPlaylistSettings = null
+                emptyList()
+            }
+            playlistJson == cachedPlaylistSettingsString && cachedPlaylistSettings != null ->
+                cachedPlaylistSettings!!
+            else -> try {
+                val decoded = jsonParser.decodeFromString<List<VideoSettings>>(playlistJson)
+                cachedPlaylistSettingsString = playlistJson
+                cachedPlaylistSettings = decoded
+                decoded
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        return SealedSnapshot(playlist, parseSlotBlobLocked(rawSlotJsonLocked()))
+    }
+
+    private fun resetCorruptedPrefsLocked() {
+        checksumHelper.generateHardwareKey()
+        val seal = checksumHelper.computeChecksumV2(null, null)
         sharedPrefs.edit(commit = true) {
             remove(KEY_PLAYLIST_SETTINGS)
+            remove(KEY_SLOT_SETTINGS)
             remove(KEY_VIDEO_URI)
             remove(KEY_ANCHOR_VIDEO_URI)
+            remove(KEY_PLAYBACK_MODE)
             remove(KEY_ACTIVE_PAGE)
-            remove(ConfigChecksumHelper.KEY_CONFIG_CRC)
+            putString(ConfigChecksumHelper.KEY_CONFIG_CRC, seal)
         }
         cachedPlaylistSettingsString = null
         cachedPlaylistSettings = null
+    }
 
-        checksumHelper.generateHardwareKey()
-        updateSeal()
+    private fun updateSlotLocked(slot: WallpaperSlot, transform: (SlotState) -> SlotState) {
+        val blob = readSlotBlobRawLocked()
+        val updated = transform(blob.stateFor(slot))
+        writeSealedLocked(rawPlaylistJsonLocked(), blob.withState(slot, updated))
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Migrations (lock held)
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Brings the sealed store to V2: seeds the slot blob from legacy global
+     * keys on upgrade, upgrades a V1 seal, or resets on genuine corruption.
+     */
+    private fun migrateSlotSeal() {
+        val rawSlotJson = rawSlotJsonLocked()
+        val storedChecksum = sharedPrefs.getString(ConfigChecksumHelper.KEY_CONFIG_CRC, null)
+        when {
+            rawSlotJson == null && storedChecksum == null -> {
+                // Fresh install or pre-seal upgrade: seed slots from legacy globals (if any) and seal V2.
+                writeSealedLocked(rawPlaylistJsonLocked(), seedBlobFromLegacyLocked())
+            }
+            rawSlotJson == null -> {
+                // Pre-slot install with a V1 seal over (playlist, legacy active URI).
+                val legacyActive = sharedPrefs.getString(KEY_VIDEO_URI, null)
+                if (checksumHelper.verifyChecksum(rawPlaylistJsonLocked(), legacyActive, storedChecksum)) {
+                    writeSealedLocked(rawPlaylistJsonLocked(), seedBlobFromLegacyLocked())
+                } else {
+                    FileLogger.e(TAG, "Legacy config checksum mismatch on upgrade, restoring defaults.")
+                    resetCorruptedPrefsLocked()
+                }
+            }
+            storedChecksum == null -> {
+                FileLogger.e(TAG, "Config checksum missing, restoring defaults.")
+                resetCorruptedPrefsLocked()
+            }
+            else -> {
+                if (!checksumHelper.verifyChecksumV2(rawPlaylistJsonLocked(), rawSlotJson, storedChecksum)) {
+                    FileLogger.e(TAG, "Config checksum mismatch on boot, restoring defaults.")
+                    resetCorruptedPrefsLocked()
+                }
+            }
+        }
+    }
+
+    private fun seedBlobFromLegacyLocked(): SlotSettingsBlob {
+        val activeFileName = fileNameFromUriString(sharedPrefs.getString(KEY_VIDEO_URI, null))
+        val anchorFileName = fileNameFromUriString(sharedPrefs.getString(KEY_ANCHOR_VIDEO_URI, null))
+            ?: activeFileName
+        val playbackMode = PlaybackMode.entries.getOrElse(
+            sharedPrefs.getInt(KEY_PLAYBACK_MODE, PlaybackMode.LOOP.ordinal)
+        ) { PlaybackMode.LOOP }
+        if (activeFileName == null && anchorFileName == null && playbackMode == PlaybackMode.LOOP) {
+            return SlotSettingsBlob()
+        }
+        val state = SlotState(
+            activeVideoFileName = activeFileName,
+            anchorVideoFileName = anchorFileName,
+            playbackMode = playbackMode
+        )
+        return SlotSettingsBlob().withState(WallpaperSlot.HOME_LIGHT, state)
+    }
+
+    private fun cleanupLegacyGlobalKeys() {
+        sharedPrefs.edit(commit = true) {
+            remove(KEY_VIDEO_URI)
+            remove(KEY_ANCHOR_VIDEO_URI)
+            remove(KEY_PLAYBACK_MODE)
+        }
     }
 
     private fun migrateParallaxSettings() {
@@ -156,7 +321,7 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
     }
 
     private fun migrateToPerVideoSettings() {
-        // If the new playlist settings already exist, migration is complete.
+        // If the playlist settings already exist, migration is complete.
         if (sharedPrefs.contains(KEY_PLAYLIST_SETTINGS)) {
             return
         }
@@ -165,11 +330,9 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
         val legacyUri = sharedPrefs.getString(KEY_VIDEO_URI, null)
 
         if (legacyListString == null && legacyUri == null) {
-            // Nothing to migrate
             return
         }
 
-        // Read global settings
         val scalingModeOrdinal = sharedPrefs.getInt(KEY_SCALING_MODE, ScalingMode.FILL.ordinal)
         val scalingMode = ScalingMode.entries.getOrElse(scalingModeOrdinal) { ScalingMode.FILL }
         val positionX = sharedPrefs.getFloat(KEY_POSITION_X, 0.0f)
@@ -179,7 +342,7 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
         val brightness = sharedPrefs.getFloat(KEY_BRIGHTNESS, 1.0f)
 
         val newPlaylistSettings = mutableListOf<VideoSettings>()
-        val activeFileName = legacyUri?.let { Uri.parse(it).lastPathSegment }
+        val activeFileName = fileNameFromUriString(legacyUri)
         var activeFileAdded = false
 
         if (legacyListString != null) {
@@ -222,13 +385,10 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
             )
         }
 
-        // Save new format
         savePlaylistSettings(newPlaylistSettings)
 
-        // Cleanup old keys
         sharedPrefs.edit {
             remove(KEY_RECENT_FILES_LIST)
-            // Do NOT remove KEY_VIDEO_URI since it tracks the active video!
             remove(KEY_SCALING_MODE)
             remove(KEY_POSITION_X)
             remove(KEY_POSITION_Y)
@@ -240,50 +400,269 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
         }
     }
 
-    /**
-     * Getter for playlist video settings implementing a caching to avoid json decoding each call.
-     * the cache is updated/invalidated by the save method.
-     */
-    fun getPlaylistSettings(): List<VideoSettings> {
-        val jsonString = sharedPrefs.getString(KEY_PLAYLIST_SETTINGS, null)
-        val activeUri = sharedPrefs.getString(KEY_VIDEO_URI, null)
-        val storedChecksum = sharedPrefs.getString(ConfigChecksumHelper.KEY_CONFIG_CRC, null)
+    // ---------------------------------------------------------------------------------------------
+    // File name <-> URI conversion (slot state stores physical file names)
+    // ---------------------------------------------------------------------------------------------
 
-        if (!checksumHelper.verifyChecksum(jsonString, activeUri, storedChecksum)) {
-            FileLogger.e(TAG, "Playlist checksum mismatch, restoring defaults.")
-            resetCorruptedPrefs()
-            return emptyList()
-        }
+    private fun uriStringForFileName(fileName: String): String {
+        val videosDir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+            ?.let { File(it, VIDEOS_DIR_NAME) }
+        val file = if (videosDir != null) File(videosDir, fileName) else File(fileName)
+        return Uri.fromFile(file).toString()
+    }
 
-        if (jsonString.isNullOrBlank()) {
-            cachedPlaylistSettingsString = null
-            cachedPlaylistSettings = null
-            return emptyList()
-        }
-        val cachedSettings = cachedPlaylistSettings
-        if (jsonString == cachedPlaylistSettingsString && cachedSettings != null) {
-            return cachedSettings
-        }
-        return try {
-            val decoded = jsonParser.decodeFromString<List<VideoSettings>>(jsonString)
-            cachedPlaylistSettingsString = jsonString
-            cachedPlaylistSettings = decoded
-            decoded
+    private fun fileNameFromUriString(uriString: String?): String? {
+        if (uriString.isNullOrBlank() || uriString == "null") return null
+        val segment = try {
+            Uri.parse(uriString).lastPathSegment
         } catch (_: Exception) {
+            null
+        }
+        return segment?.takeIf { it.isNotBlank() && it != "null" }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Playlist settings (all slots; per-slot filtered views below)
+    // ---------------------------------------------------------------------------------------------
+
+    fun getPlaylistSettings(): List<VideoSettings> = synchronized(prefsLock) {
+        if (!isUserUnlocked()) {
             emptyList()
+        } else {
+            readSealedSnapshotLocked().playlist
         }
     }
 
+    /** Entries belonging to [slot], in stored order. */
+    fun getPlaylistSettings(slot: WallpaperSlot): List<VideoSettings> =
+        getPlaylistSettings().filter { it.slot == slot }
+
     fun savePlaylistSettings(playlist: List<VideoSettings>) {
-        val jsonString = jsonParser.encodeToString(playlist)
-        cachedPlaylistSettingsString = jsonString
-        cachedPlaylistSettings = playlist
-        val activeUri = sharedPrefs.getString(KEY_VIDEO_URI, null)
-        val checksum = checksumHelper.computeChecksum(jsonString, activeUri)
-        sharedPrefs.edit(commit = true) {
-            putString(KEY_PLAYLIST_SETTINGS, jsonString)
-            putString(ConfigChecksumHelper.KEY_CONFIG_CRC, checksum)
+        synchronized(prefsLock) {
+            if (isUserUnlocked()) {
+                savePlaylistLocked(playlist)
+            }
         }
+    }
+
+    fun getVideoSettings(slot: WallpaperSlot, fileName: String): VideoSettings = synchronized(prefsLock) {
+        if (!isUserUnlocked()) {
+            VideoSettings(fileName = fileName, slot = slot)
+        } else {
+            readSealedSnapshotLocked().playlist
+                .firstOrNull { it.slot == slot && it.fileName == fileName }
+                ?: VideoSettings(fileName = fileName, slot = slot)
+        }
+    }
+
+    /** Bridge: HOME_LIGHT entry if present, else the first entry for the file in any slot. */
+    fun getVideoSettings(fileName: String): VideoSettings = synchronized(prefsLock) {
+        if (!isUserUnlocked()) {
+            VideoSettings(fileName)
+        } else {
+            val playlist = readSealedSnapshotLocked().playlist
+            playlist.firstOrNull { it.slot == WallpaperSlot.HOME_LIGHT && it.fileName == fileName }
+                ?: playlist.firstOrNull { it.fileName == fileName }
+                ?: VideoSettings(fileName)
+        }
+    }
+
+    fun updateVideoSettings(slot: WallpaperSlot, fileName: String, updater: (VideoSettings) -> VideoSettings) {
+        synchronized(prefsLock) {
+            if (!isUserUnlocked()) return@synchronized
+            val currentList = readSealedSnapshotLocked().playlist.toMutableList()
+            val index = currentList.indexOfFirst { it.slot == slot && it.fileName == fileName }
+            if (index != -1) {
+                currentList[index] = updater(currentList[index])
+            } else {
+                currentList.add(updater(VideoSettings(fileName = fileName, slot = slot)))
+            }
+            savePlaylistLocked(currentList)
+        }
+    }
+
+    /** Bridge for existing callers: updates the HOME_LIGHT entry. */
+    fun updateVideoSettings(fileName: String, updater: (VideoSettings) -> VideoSettings) {
+        updateVideoSettings(WallpaperSlot.HOME_LIGHT, fileName, updater)
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Per-slot state
+    // ---------------------------------------------------------------------------------------------
+
+    fun getSlotState(slot: WallpaperSlot): SlotState = synchronized(prefsLock) {
+        if (!isUserUnlocked()) SlotState() else readSealedSnapshotLocked().blob.stateFor(slot)
+    }
+
+    /** Every slot's state; slots with nothing stored map to a default [SlotState]. */
+    fun getAllSlotStates(): Map<WallpaperSlot, SlotState> = synchronized(prefsLock) {
+        if (!isUserUnlocked()) {
+            WallpaperSlot.entries.associateWith { SlotState() }
+        } else {
+            val blob = readSealedSnapshotLocked().blob
+            WallpaperSlot.entries.associateWith { blob.stateFor(it) }
+        }
+    }
+
+    fun saveSlotState(slot: WallpaperSlot, state: SlotState) {
+        synchronized(prefsLock) {
+            if (isUserUnlocked()) updateSlotLocked(slot) { state }
+        }
+    }
+
+    fun getSlotPlaybackMode(slot: WallpaperSlot): PlaybackMode = getSlotState(slot).playbackMode
+
+    fun setSlotPlaybackMode(slot: WallpaperSlot, mode: PlaybackMode) {
+        synchronized(prefsLock) {
+            if (isUserUnlocked()) updateSlotLocked(slot) { it.copy(playbackMode = mode) }
+        }
+    }
+
+    fun getActiveVideoFileName(slot: WallpaperSlot): String? =
+        getSlotState(slot).activeVideoFileName
+
+    /**
+     * Sets (or clears) the active video of [slot]. A null/blank/"null" [uriString]
+     * actually clears the slot's active video (and its anchor if it pointed at
+     * the cleared file) — clearing a slot must really clear it.
+     */
+    fun saveActiveVideoUri(slot: WallpaperSlot, uriString: String?) {
+        synchronized(prefsLock) {
+            if (!isUserUnlocked()) return@synchronized
+            val fileName = fileNameFromUriString(uriString)
+            updateSlotLocked(slot) { current ->
+                current.copy(
+                    activeVideoFileName = fileName,
+                    anchorVideoFileName = if (fileName == null && current.anchorVideoFileName == current.activeVideoFileName) {
+                        null
+                    } else {
+                        current.anchorVideoFileName
+                    }
+                )
+            }
+        }
+    }
+
+    fun getActiveVideoUri(slot: WallpaperSlot): String? =
+        getActiveVideoFileName(slot)?.let { uriStringForFileName(it) }
+
+    fun getAnchorVideoFileName(slot: WallpaperSlot): String? {
+        val state = getSlotState(slot)
+        return state.anchorVideoFileName ?: state.activeVideoFileName
+    }
+
+    /** Sets (or clears, on null/blank) the anchor video used for dynamic colors of [slot]. */
+    fun saveAnchorVideoUri(slot: WallpaperSlot, uriString: String?) {
+        synchronized(prefsLock) {
+            if (!isUserUnlocked()) return@synchronized
+            val fileName = fileNameFromUriString(uriString)
+            updateSlotLocked(slot) { it.copy(anchorVideoFileName = fileName) }
+        }
+    }
+
+    fun getAnchorVideoUri(slot: WallpaperSlot): String? =
+        getAnchorVideoFileName(slot)?.let { uriStringForFileName(it) }
+
+    /** Clears active + anchor video of [slot]; the slot's playback mode is preserved. */
+    fun clearSlot(slot: WallpaperSlot) {
+        synchronized(prefsLock) {
+            if (isUserUnlocked()) {
+                updateSlotLocked(slot) { it.copy(activeVideoFileName = null, anchorVideoFileName = null) }
+            }
+        }
+    }
+
+    /** True when [slot] has an active video or any playlist entries — i.e. resolution may land on it. */
+    fun isSlotPopulated(slot: WallpaperSlot): Boolean = synchronized(prefsLock) {
+        if (!isUserUnlocked()) {
+            false
+        } else {
+            val snapshot = readSealedSnapshotLocked()
+            snapshot.blob.stateFor(slot).activeVideoFileName != null ||
+                snapshot.playlist.any { it.slot == slot }
+        }
+    }
+
+    /**
+     * Resolve ([target], [mode]) against the current store in one verified
+     * snapshot, using the exact [SlotResolver] fallback chain.
+     */
+    fun resolveSlot(target: SlotTarget, mode: UiModeKind): SlotResolver.Resolution =
+        synchronized(prefsLock) {
+            val requested = WallpaperSlot.of(target, mode)
+            if (!isUserUnlocked()) {
+                SlotResolver.Resolution(requested, null, SlotResolver.FallbackKind.NONE)
+            } else {
+                val snapshot = readSealedSnapshotLocked()
+                val populated = WallpaperSlot.entries.filter { slot ->
+                    snapshot.blob.stateFor(slot).activeVideoFileName != null ||
+                        snapshot.playlist.any { it.slot == slot }
+                }.toSet()
+                SlotResolver.resolveWithFallback(requested) { it in populated }
+            }
+        }
+
+    /** Rewrites active/anchor file names across all slots (legacy file rename migration). */
+    fun renameSlotVideoFile(oldFileName: String, newFileName: String) {
+        synchronized(prefsLock) {
+            if (!isUserUnlocked()) return@synchronized
+            val blob = readSlotBlobRawLocked()
+            var updatedBlob = blob
+            for (slot in WallpaperSlot.entries) {
+                val state = blob.stateFor(slot)
+                val renamed = state.copy(
+                    activeVideoFileName = if (state.activeVideoFileName == oldFileName) newFileName else state.activeVideoFileName,
+                    anchorVideoFileName = if (state.anchorVideoFileName == oldFileName) newFileName else state.anchorVideoFileName
+                )
+                if (renamed != state) {
+                    updatedBlob = updatedBlob.withState(slot, renamed)
+                }
+            }
+            if (updatedBlob != blob) {
+                writeSealedLocked(rawPlaylistJsonLocked(), updatedBlob)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Preview slot (used by the wallpaper preview engine)
+    // ---------------------------------------------------------------------------------------------
+
+    fun getPreviewSlot(): WallpaperSlot = synchronized(prefsLock) {
+        if (!isUserUnlocked()) WallpaperSlot.HOME_LIGHT else readSealedSnapshotLocked().blob.previewSlot
+    }
+
+    fun savePreviewSlot(slot: WallpaperSlot) {
+        synchronized(prefsLock) {
+            if (!isUserUnlocked()) return@synchronized
+            val blob = readSlotBlobRawLocked()
+            if (blob.previewSlot != slot) {
+                writeSealedLocked(rawPlaylistJsonLocked(), blob.copy(previewSlot = slot))
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Legacy global bridges (HOME_LIGHT) for existing UI callers.
+    // Track C removes these together with the old UI. Note: blank now CLEARS.
+    // ---------------------------------------------------------------------------------------------
+
+    fun saveActiveVideoUri(uri: String) {
+        saveActiveVideoUri(WallpaperSlot.HOME_LIGHT, uri)
+    }
+
+    fun getActiveVideoUri(): String? = getActiveVideoUri(WallpaperSlot.HOME_LIGHT)
+
+    fun saveAnchorVideoUri(uri: String) {
+        saveAnchorVideoUri(WallpaperSlot.HOME_LIGHT, uri)
+    }
+
+    fun getAnchorVideoUri(): String? = getAnchorVideoUri(WallpaperSlot.HOME_LIGHT)
+
+    fun getPlaybackMode(): PlaybackMode = getSlotPlaybackMode(WallpaperSlot.HOME_LIGHT)
+
+    fun setPlaybackMode(mode: PlaybackMode) {
+        setSlotPlaybackMode(WallpaperSlot.HOME_LIGHT, mode)
     }
 
     fun getActivePage(): Int {
@@ -294,111 +673,10 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
         sharedPrefs.edit { putInt(KEY_ACTIVE_PAGE, page) }
     }
 
-    fun updateVideoSettings(fileName: String, updater: (VideoSettings) -> VideoSettings) {
-        val currentList = getPlaylistSettings().toMutableList()
-        val index = currentList.indexOfFirst { it.fileName == fileName }
-        if (index != -1) {
-            currentList[index] = updater(currentList[index])
-        } else {
-            currentList.add(updater(VideoSettings(fileName)))
-        }
-        savePlaylistSettings(currentList)
-    }
+    // ---------------------------------------------------------------------------------------------
+    // Global preferences (unchanged)
+    // ---------------------------------------------------------------------------------------------
 
-    fun getVideoSettings(fileName: String): VideoSettings {
-        return getPlaylistSettings().find { it.fileName == fileName } ?: VideoSettings(fileName)
-    }
-
-    /**
-     * Saves the active video URI to SharedPreferences synchronously.
-     * Synchronous save ensures that any broadcast listeners fired immediately after
-     * will read the correct updated URI rather than racing the async disk write.
-     *
-     * @param uri The URI of the video to save.
-     */
-    fun saveActiveVideoUri(uri: String) {
-        if (uri.isBlank() || uri == "null") {
-            FileLogger.w(TAG, "Attempted to save invalid URI string: '$uri', ignoring.")
-            return
-        }
-        val playlistJson = sharedPrefs.getString(KEY_PLAYLIST_SETTINGS, null)
-        val checksum = checksumHelper.computeChecksum(playlistJson, uri)
-        sharedPrefs.edit(commit = true) {
-            putString(KEY_VIDEO_URI, uri)
-            putString(ConfigChecksumHelper.KEY_CONFIG_CRC, checksum)
-        }
-    }
-
-    /**
-     * Retrieves the active video URI from SharedPreferences.
-     *
-     * @return The saved video URI, or null if not found.
-     */
-    fun getActiveVideoUri(): String? {
-        val jsonString = sharedPrefs.getString(KEY_PLAYLIST_SETTINGS, null)
-        val activeUri = sharedPrefs.getString(KEY_VIDEO_URI, null)
-        val storedChecksum = sharedPrefs.getString(ConfigChecksumHelper.KEY_CONFIG_CRC, null)
-
-        if (!checksumHelper.verifyChecksum(jsonString, activeUri, storedChecksum)) {
-            FileLogger.e(TAG, "Active URI checksum mismatch, restoring defaults.")
-            resetCorruptedPrefs()
-            return sharedPrefs.getString(KEY_VIDEO_URI, null)
-        }
-        return activeUri?.takeIf { it.isNotBlank() && it != "null" }
-    }
-
-    /**
-     * Saves the anchor video URI to SharedPreferences.
-     * This represents the user-selected video anchor for Material You dynamic theming.
-     * Unlike [saveActiveVideoUri], this is NOT modified by automatic playlist advancement.
-     */
-    fun saveAnchorVideoUri(uri: String) {
-        if (uri.isBlank() || uri == "null") {
-            FileLogger.w(TAG, "Attempted to save invalid anchor URI string: '$uri', ignoring.")
-            return
-        }
-        sharedPrefs.edit {
-            putString(KEY_ANCHOR_VIDEO_URI, uri)
-        }
-    }
-
-    /**
-     * Retrieves the anchor video URI from SharedPreferences.
-     * If uninitialized or blank, seamlessly falls back to [getActiveVideoUri].
-     */
-    fun getAnchorVideoUri(): String? {
-        val anchorUri = sharedPrefs.getString(KEY_ANCHOR_VIDEO_URI, null)
-        return if (!anchorUri.isNullOrBlank() && anchorUri != "null") {
-            anchorUri
-        } else {
-            getActiveVideoUri()
-        }
-    }
-
-
-    /**
-     * Gets the current playback mode from SharedPreferences.
-     * @return The current playback mode.
-     */
-    fun getPlaybackMode(): PlaybackMode {
-        val storedOrdinal = sharedPrefs.getInt(KEY_PLAYBACK_MODE, PlaybackMode.LOOP.ordinal)
-        return PlaybackMode.entries.getOrElse(storedOrdinal) { PlaybackMode.LOOP }
-    }
-
-    /**
-     * Sets the playback mode in SharedPreferences.
-     * @param mode The new playback mode.
-     */
-    fun setPlaybackMode(mode: PlaybackMode) {
-        sharedPrefs.edit {
-            putInt(KEY_PLAYBACK_MODE, mode.ordinal)
-        }
-    }
-
-    /**
-     * Saves the start time preference.
-     * Default is 0 Resume, Start is 1, Random is 2
-     */
     fun saveStartTime(startTime: StartTime) {
         sharedPrefs.edit { putInt(KEY_START_TIME, startTime.ordinal) }
     }
@@ -408,10 +686,6 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
         return StartTime.entries.getOrElse(storedOrdinal) { StartTime.RESUME }
     }
 
-    /**
-     * Saves the status bar color.
-     * Default is 0, Light is 1, Dark is 2
-     */
     fun saveStatusBarColor(color: StatusBarColor) {
         sharedPrefs.edit { putInt(KEY_STATUSBAR_COLOR, color.ordinal) }
     }
@@ -478,38 +752,6 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
         return sharedPrefs.getBoolean(KEY_KINETIC_HAPTICS_ENABLED, false)
     }
 
-    fun setUndead(isUndead: Boolean) {
-        transientIsUndead = isUndead
-    }
-
-    fun isUndead(): Boolean {
-        return transientIsUndead
-    }
-
-    fun getTombstoneLeanAngle(): Float {
-        return sharedPrefs.getFloat(KEY_TOMBSTONE_LEAN_ANGLE, 0f)
-    }
-
-    fun isTombstoneBroken(): Boolean {
-        return sharedPrefs.getBoolean(KEY_TOMBSTONE_IS_BROKEN, false)
-    }
-
-    fun getTombstoneTapCount(): Int {
-        return sharedPrefs.getInt(KEY_TOMBSTONE_MANUAL_TAP_COUNT, 0)
-    }
-
-    fun saveTombstoneState(angle: Float, isBroken: Boolean, tapCount: Int) {
-        sharedPrefs.edit {
-            putFloat(KEY_TOMBSTONE_LEAN_ANGLE, angle)
-            putBoolean(KEY_TOMBSTONE_IS_BROKEN, isBroken)
-            putInt(KEY_TOMBSTONE_MANUAL_TAP_COUNT, tapCount)
-        }
-    }
-
-    fun saveTombstoneTapCount(tapCount: Int) {
-        sharedPrefs.edit { putInt(KEY_TOMBSTONE_MANUAL_TAP_COUNT, tapCount) }
-    }
-
     fun saveRawScreenDimensions(width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
         val longSide = maxOf(width, height)
@@ -532,4 +774,3 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
         sharedPrefs.edit { putInt(key, epoch) }
     }
 }
-

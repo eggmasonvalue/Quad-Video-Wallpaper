@@ -8,6 +8,7 @@ import org.maocide.undeadwallpaper.BuildConfig
 import org.maocide.undeadwallpaper.data.PreferencesManager
 import org.maocide.undeadwallpaper.data.VideoFileManager
 import org.maocide.undeadwallpaper.model.PlaybackMode
+import org.maocide.undeadwallpaper.model.WallpaperSlot
 import org.maocide.undeadwallpaper.model.StartTime
 import org.maocide.undeadwallpaper.model.StatusBarColor
 import org.maocide.undeadwallpaper.model.KineticEffectType
@@ -253,37 +254,14 @@ class SettingsFragment : Fragment() {
                 preferencesManager.saveActiveVideoUri(uri.toString())
                 preferencesManager.saveAnchorVideoUri(uri.toString())
             }
-            WallpaperEventBus.emit(WallpaperEvent.VideoUriChanged)
+            WallpaperEventBus.emit(WallpaperEvent.SlotVideoChanged(WallpaperSlot.HOME_LIGHT))
         }
     }
 
 
     private suspend fun ensureDefaultVideoExists() {
-        if (preferencesManager.getActiveVideoUri().isNullOrEmpty()) {
-            val preparingMessage = getString(R.string.preparing_assets)
-            val defaultFileName = getString(R.string.default_video_filename)
-            withLoadingOverlay(preparingMessage, cancellable = false) {
-                val defaultUri = withContext(NonCancellable + Dispatchers.IO) {
-                    val defaultFile = videoFileManager.createDefaultFileFromResource(R.raw.zombillie_default)
-
-                    if (defaultFile != null) {
-                        preferencesManager.updateVideoSettings(defaultFile.name) {
-                            it.copy(displayName = defaultFileName, expectedFileSize = defaultFile.length())
-                        }
-                        val uri = Uri.fromFile(defaultFile)
-                        preferencesManager.saveActiveVideoUri(uri.toString())
-                        preferencesManager.saveAnchorVideoUri(uri.toString())
-                        uri
-                    } else {
-                        null
-                    }
-                }
-
-                if (defaultUri != null && _binding != null) {
-                    updateVideoSource(defaultUri, forceChange = false)
-                }
-            }
-        }
+        // No default video is seeded: a fresh install has an empty library
+        // until the user picks a video. (Track C replaces this legacy UI.)
     }
 
     /**
@@ -412,7 +390,7 @@ class SettingsFragment : Fragment() {
     private fun setupListeners() {
         // Helper to broadcast changes
         fun notifySettingsChanged() {
-            WallpaperEventBus.emit(WallpaperEvent.PlaybackModeChanged)
+            WallpaperEventBus.emit(WallpaperEvent.SlotPlaybackModeChanged(WallpaperSlot.HOME_LIGHT))
         }
 
         // Playback Mode
@@ -479,7 +457,7 @@ class SettingsFragment : Fragment() {
             }
 
             // Specific event sent to apply
-            WallpaperEventBus.emit(WallpaperEvent.PlaybackModeChanged)
+            WallpaperEventBus.emit(WallpaperEvent.SlotPlaybackModeChanged(WallpaperSlot.HOME_LIGHT))
         }
 
         // StatusBar Color
@@ -637,7 +615,6 @@ class SettingsFragment : Fragment() {
             if (now - lastBrainsTapTime > 1100L) {
                 brainsTapCount = 0
                 undeadActivationJob?.cancel()
-                setUndeadState(false)
             }
             lastBrainsTapTime = now
 
@@ -665,28 +642,16 @@ class SettingsFragment : Fragment() {
                 undeadActivationJob = viewLifecycleOwner.lifecycleScope.launch {
                     delay(1000.milliseconds)
                     Toast.makeText(requireContext(), "you walk with the undead.", Toast.LENGTH_SHORT).show()
-                    setUndeadState(true)
                     brainsTapCount = 0
                 }
             } else if (brainsTapCount > targetTapCount) {
                 if (brainsTapCount == targetTapCount + 1) {
                     Toast.makeText(requireContext(), "Containment restored.", Toast.LENGTH_SHORT).show()
-                    setUndeadState(false)
                 }
             }
         }
     }
 
-    private fun setUndeadState(isActive: Boolean) {
-        preferencesManager.setUndead(isActive)
-        if (!isActive) {
-            preferencesManager.saveLoggingEnabled(false)
-            FileLogger.setLoggingEnabled(false)
-        }
-        if (isAdded) {
-            updateActionBarTitle()
-        }
-    }
 
 
     /**
@@ -782,7 +747,7 @@ class SettingsFragment : Fragment() {
                         ) // Automatically set as active wallpaper
 
                         // Notifies the service of a change in the playlist
-                        WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered)
+                        WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered())
                     }
 
                     is VideoFileManager.CopyResult.SizeLimitExceeded -> {
@@ -791,7 +756,7 @@ class SettingsFragment : Fragment() {
 
                     is VideoFileManager.CopyResult.DimensionsExceeded,
                     is VideoFileManager.CopyResult.CorruptFile,
-                    is VideoFileManager.CopyResult.StaticTissueRejected,
+                    is VideoFileManager.CopyResult.StaticImageRejected,
                     is VideoFileManager.CopyResult.Error -> {
                         if (copyResult is VideoFileManager.CopyResult.Error) {
                             if (BuildConfig.DEBUG) {
@@ -912,32 +877,8 @@ class SettingsFragment : Fragment() {
     }
 
     private fun updateActionBarTitle() {
-        // Highlight "Undead" in the action bar title if we are undead
-        if (preferencesManager.isUndead()) {
-            val title = getString(R.string.first_fragment_label)
-            val spannable = SpannableString(title)
-
-            var index = title.indexOf("Undead", ignoreCase = true)
-            var length = 6
-            if (index == -1) {
-                index = title.indexOf("亡灵", ignoreCase = true)
-                length = 2
-            }
-
-            if (index != -1) {
-                val greenColor = ContextCompat.getColor(requireContext(), R.color.light_green)
-                spannable.setSpan(
-                    ForegroundColorSpan(greenColor),
-                    index,
-                    index + length,
-                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-                )
-                (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.title = spannable
-            }
-        } else {
-            (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.title =
-                getString(R.string.first_fragment_label)
-        }
+        (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.title =
+            getString(R.string.first_fragment_label)
     }
 
     override fun onPause() {

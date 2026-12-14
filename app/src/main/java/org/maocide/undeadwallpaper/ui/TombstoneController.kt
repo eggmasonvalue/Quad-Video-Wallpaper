@@ -4,7 +4,6 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.animation.BounceInterpolator
 import androidx.core.view.doOnLayout
-import org.maocide.undeadwallpaper.data.PreferencesManager
 
 /**
  * Controller managing the haunted tombstone FloatingActionButton.
@@ -14,9 +13,12 @@ import org.maocide.undeadwallpaper.data.PreferencesManager
  */
 class TombstoneController(
     private val fab: View,
-    private val preferencesManager: PreferencesManager,
     private val performHaptic: ((HapticType) -> Unit)? = null
 ) {
+    // Transient bridge state (Track C removes this controller with the legacy UI).
+    private var tombstoneBroken = false
+    private var tombstoneLeanAngle = 0f
+    private var tombstoneTapCount = 0
 
     enum class HapticType {
         BREAK_SHUDDER,
@@ -24,10 +26,10 @@ class TombstoneController(
     }
 
     val isBroken: Boolean
-        get() = preferencesManager.isTombstoneBroken()
+        get() = tombstoneBroken
 
     val leanAngle: Float
-        get() = preferencesManager.getTombstoneLeanAngle()
+        get() = tombstoneLeanAngle
 
     fun setup() {
         fab.doOnLayout {
@@ -35,8 +37,8 @@ class TombstoneController(
             fab.pivotX = fab.width.toFloat()
             fab.pivotY = fab.height.toFloat()
 
-            val angle = preferencesManager.getTombstoneLeanAngle()
-            val broken = preferencesManager.isTombstoneBroken()
+            val angle = tombstoneLeanAngle
+            val broken = tombstoneBroken
 
             if (broken) {
                 fab.rotation = angle
@@ -61,14 +63,16 @@ class TombstoneController(
         if (isBroken) {
             return false
         }
-        val nextTaps = preferencesManager.getTombstoneTapCount() + 1
+        val nextTaps = tombstoneTapCount + 1
         return if (nextTaps % threshold == 0 && chanceRoll()) {
             val angle = angleRoller()
-            preferencesManager.saveTombstoneState(angle = angle, isBroken = true, tapCount = nextTaps)
+            tombstoneLeanAngle = angle
+            tombstoneBroken = true
+            tombstoneTapCount = nextTaps
             triggerBreak(angle)
             true
         } else {
-            preferencesManager.saveTombstoneTapCount(nextTaps)
+            tombstoneTapCount = nextTaps
             false
         }
     }
@@ -107,7 +111,9 @@ class TombstoneController(
             .setDuration(DURATION_RESURRECT_MS)
             .setInterpolator(BounceInterpolator())
             .withEndAction {
-                preferencesManager.saveTombstoneState(angle = ANGLE_UPRIGHT, isBroken = false, tapCount = 0)
+                tombstoneLeanAngle = ANGLE_UPRIGHT
+                tombstoneBroken = false
+                tombstoneTapCount = 0
                 onComplete()
             }
             .start()

@@ -114,6 +114,7 @@
     <string name="breadcrumb_saturation">Saturation</string>
     <string name="breadcrumb_colors">Color</string>
     <string name="breadcrumb_more">+%1$d more</string>
+    <string name="breadcrumb_flipped">Flipped</string>
 
     <string name="remove_file_title">Remove Video</string>
     <string name="remove_file_message">Are you sure you want to remove %s from the app?</string>
