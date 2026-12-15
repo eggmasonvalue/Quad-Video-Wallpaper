@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maocide.undeadwallpaper.R
@@ -68,6 +69,8 @@ data class UiState(
     val loggingEnabled: Boolean = false,
     val isBatteryOptimizationIgnored: Boolean = true,
     val editingVideo: VideoSettings? = null,
+    /** Incremented on transform reset so sheet sliders re-seed from the reset values. */
+    val editingResetNonce: Int = 0,
     val isImporting: Boolean = false,
     val snackbarMessage: String? = null
 ) {
@@ -102,6 +105,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val prefs = PreferencesManager(application)
     private val playlistManager = PlaylistManager(application, prefs)
     private val videoFileManager = VideoFileManager(application)
+
+    /** Serializes per-video sheet writes: a new persist cancels the prior one. */
+    private var persistJob: Job? = null
 
     private val _state = MutableStateFlow(
         UiState(
@@ -389,20 +395,24 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     /** Persists the current editing video and notifies the wallpaper engine. */
     fun persistEditingVideo() {
         val editing = _state.value.editingVideo ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            prefs.updateVideoSettings(editing.slot, editing.fileName) { editing }
-            WallpaperEventBus.emit(
-                WallpaperEvent.VideoSettingsChanged(editing.fileName, editing.slot)
-            )
-            refresh()
-        }
+        updateAndPersistVideoSettings(editing)
     }
 
+    /**
+     * Single write path for sheet edits. Updates in-memory state synchronously
+     * from the passed value and cancels any in-flight persist so a reset can
+     * never be overwritten by a stale captured write.
+     */
     fun updateAndPersistVideoSettings(updated: VideoSettings) {
-        viewModelScope.launch(Dispatchers.IO) {
+        _state.update { current ->
+            if (current.editingVideo?.let { it.slot == updated.slot && it.fileName == updated.fileName } == true) {
+                current.copy(editingVideo = updated)
+            } else current
+        }
+        persistJob?.cancel()
+        persistJob = viewModelScope.launch(Dispatchers.IO) {
             prefs.updateVideoSettings(updated.slot, updated.fileName) { updated }
             WallpaperEventBus.emit(WallpaperEvent.VideoSettingsChanged(updated.fileName, updated.slot))
-            _state.update { it.copy(editingVideo = updated) }
             refresh()
         }
     }
@@ -424,6 +434,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             fps = editing.fps,
             page = editing.page
         )
+        // Bump the nonce + swap editing state synchronously so sheet sliders
+        // re-seed (remember key) from the reset values, then persist once.
+        _state.update { it.copy(editingVideo = reset, editingResetNonce = it.editingResetNonce + 1) }
         updateAndPersistVideoSettings(reset)
     }
 

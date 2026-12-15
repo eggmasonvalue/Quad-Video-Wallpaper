@@ -4,21 +4,30 @@ import android.graphics.Bitmap
 import android.view.TextureView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -37,9 +46,9 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -47,16 +56,17 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalToggleButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SplitButtonDefaults
@@ -65,10 +75,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonSize
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +97,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -126,7 +139,7 @@ fun SettingsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(androidx.compose.material3.rememberTopAppBarState())
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     LaunchedEffect(state.snackbarMessage) {
         state.snackbarMessage?.let { message ->
@@ -139,10 +152,70 @@ fun SettingsScreen(
     var showLibraryPicker by remember { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<VideoSettings?>(null) }
 
+    // --- Preview controller hoisted to the screen root ---------------------
+    // Survives LazyColumn item disposal; bound once from the AndroidView
+    // factory. Video reload is keyed on the URI only — tuning edits refresh
+    // transforms without restarting playback.
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val fsm = remember { PreviewFsm() }
+    val stateRef by rememberUpdatedState(state)
+    val previewUri = remember(state.selectedSlot, state.slotStates, state.allLibraryVideos) {
+        viewModel.previewUriFor(state.selectedSlot)
+    }
+    val previewUriRef by rememberUpdatedState(previewUri)
+    val resolvedSlot = state.selectedInfo.resolution.resolvedSlot
+    val resolvedEntry = resolvedSlot?.let { slot ->
+        val fileName = state.infoFor(slot).previewFileName
+        state.infoFor(slot).playlist.firstOrNull { it.fileName == fileName }
+    }
+    val controller = remember {
+        VideoPreviewController(
+            context = context.applicationContext,
+            preferencesManager = PreferencesManager(context.applicationContext),
+            coroutineScope = scope,
+            previewFsm = fsm,
+            getSelectedVideoUri = { viewModel.previewUriFor(stateRef.selectedSlot) },
+            getSelectedSlot = { stateRef.selectedSlot },
+            onVideoMigrated = { viewModel.refresh() }
+        )
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, controller) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> controller.onResume(previewUriRef)
+                Lifecycle.Event.ON_PAUSE -> controller.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    DisposableEffect(controller) {
+        onDispose { controller.unbind() }
+    }
+    LaunchedEffect(previewUri) {
+        if (previewUri != null) {
+            controller.loadVideo(previewUri)
+        } else {
+            controller.onPause()
+        }
+    }
+    LaunchedEffect(resolvedEntry) {
+        resolvedEntry?.let { controller.refreshTransforms(it, forceRedraw = true) }
+    }
+    LaunchedEffect(state.editingVideo != null) {
+        fsm.processEvent(
+            PreviewFsm.PreviewEvent.SheetVisibilityChanged(state.editingVideo != null)
+        )
+    }
+
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         topBar = {
-            TopAppBar(
+            LargeTopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
                     Box {
@@ -180,43 +253,61 @@ fun SettingsScreen(
                         }
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
                 scrollBehavior = scrollBehavior
             )
         },
         bottomBar = {
-            SetWallpaperBar(
-                selectedSlot = state.selectedSlot,
-                onSetWallpaper = onSetWallpaper
-            )
+            Surface(
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                tonalElevation = 2.dp
+            ) {
+                SetWallpaperFab(
+                    state = state,
+                    enabled = previewUri != null,
+                    onSetWallpaper = onSetWallpaper
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = padding.calculateTopPadding() + 16.dp,
+                bottom = padding.calculateBottomPadding() + 16.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             item {
-                SlotSelectorCard(
+                HeroSection(
                     state = state,
+                    previewUri = previewUri,
+                    controller = controller,
+                    resolvedEntryFileName = resolvedEntry?.fileName,
                     onSelectTarget = viewModel::selectTarget,
                     onSelectMode = viewModel::selectMode,
-                    onSelectSlot = viewModel::selectSlot
-                )
-            }
-            item {
-                PreviewCard(
-                    state = state,
-                    viewModel = viewModel,
                     onPickVideo = onPickVideo,
-                    onUseFromLibrary = { showLibraryPicker = true }
+                    onUseFromLibrary = { showLibraryPicker = true },
+                    onTune = {
+                        val slot = state.selectedInfo.resolution.resolvedSlot
+                        val fileName = resolvedEntry?.fileName
+                        if (slot != null && fileName != null) {
+                            viewModel.openVideoSettings(slot, fileName)
+                        }
+                    },
+                    onClear = { viewModel.clearSlot(state.selectedSlot) }
                 )
             }
             item {
-                PlaylistCard(
+                PlaylistGroup(
                     state = state,
                     viewModel = viewModel,
                     onPickVideo = onPickVideo,
@@ -224,19 +315,11 @@ fun SettingsScreen(
                     onRequestRemove = { pendingRemove = it }
                 )
             }
-            item {
-                PlaybackSettingsCard(state = state, viewModel = viewModel)
-            }
-            item {
-                MotionTouchCard(state = state, viewModel = viewModel)
-            }
-            item {
-                DisplayCard(state = state, viewModel = viewModel)
-            }
+            item { PlaybackGroup(state = state, viewModel = viewModel) }
+            item { MotionTouchGroup(state = state, viewModel = viewModel) }
+            item { DisplayGroup(state = state, viewModel = viewModel) }
             if (!state.isBatteryOptimizationIgnored) {
-                item {
-                    BatteryOptimizationCard(onOpenBatterySettings = onOpenBatterySettings)
-                }
+                item { BatteryGroup(onOpenBatterySettings = onOpenBatterySettings) }
             }
         }
     }
@@ -281,8 +364,9 @@ fun SettingsScreen(
     state.editingVideo?.let { editing ->
         VideoSettingsSheet(
             settings = editing,
+            resetNonce = state.editingResetNonce,
             onSettingsChangedLocally = viewModel::updateEditingVideoLocally,
-            onFinished = viewModel::persistEditingVideo,
+            onPersist = viewModel::updateAndPersistVideoSettings,
             onResetTransforms = viewModel::resetEditingVideoTransforms,
             onDismiss = viewModel::closeVideoSettings
         )
@@ -290,111 +374,133 @@ fun SettingsScreen(
 }
 
 // --------------------------------------------------------------------------------------
-// Slot selector
+// Hero: target toggle + phone preview + action strip (no card)
 // --------------------------------------------------------------------------------------
 
 @Composable
-private fun SlotSelectorCard(
+private fun HeroSection(
     state: UiState,
+    previewUri: android.net.Uri?,
+    controller: VideoPreviewController,
+    resolvedEntryFileName: String?,
     onSelectTarget: (SlotTarget) -> Unit,
     onSelectMode: (UiModeKind) -> Unit,
-    onSelectSlot: (WallpaperSlot) -> Unit
+    onPickVideo: () -> Unit,
+    onUseFromLibrary: () -> Unit,
+    onTune: () -> Unit,
+    onClear: () -> Unit
 ) {
-    ExpressiveCard {
-        Text(
-            text = stringResource(R.string.slot_section_title),
-            style = MaterialTheme.typography.titleLarge
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = state.selectedInfo.resolution.describe(),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(16.dp))
-
-        Text(stringResource(R.string.slot_target_label), style = MaterialTheme.typography.labelLarge)
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalToggleButton(
-                checked = state.selectedSlot.target == SlotTarget.HOME,
-                onCheckedChange = { if (it) onSelectTarget(SlotTarget.HOME) },
-                icon = {
-                    Icon(imageVector = Icons.Filled.Home, contentDescription = null)
-                },
-                modifier = Modifier.weight(1f)
-            ) { Text(stringResource(R.string.slot_home)) }
-
-            FilledTonalToggleButton(
-                checked = state.selectedSlot.target == SlotTarget.LOCK,
-                onCheckedChange = { if (it) onSelectTarget(SlotTarget.LOCK) },
-                icon = {
-                    Icon(imageVector = Icons.Filled.Lock, contentDescription = null)
-                },
-                modifier = Modifier.weight(1f)
-            ) { Text(stringResource(R.string.slot_lock)) }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (state.isImporting) {
+            LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
-        Spacer(Modifier.height(16.dp))
-        Text(stringResource(R.string.slot_appearance_label), style = MaterialTheme.typography.labelLarge)
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalToggleButton(
+        // Connected expressive target toggle (Home / Lock).
+        val homeLabel = stringResource(R.string.slot_home)
+        val lockLabel = stringResource(R.string.slot_lock)
+        ButtonGroup(
+            overflowIndicator = { menuState ->
+                ButtonGroupDefaults.OverflowIndicator(menuState)
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            toggleableItem(
+                checked = state.selectedSlot.target == SlotTarget.HOME,
+                label = homeLabel,
+                onCheckedChange = { if (it) onSelectTarget(SlotTarget.HOME) },
+                icon = { Icon(imageVector = Icons.Filled.Home, contentDescription = null) },
+                weight = 1f
+            )
+            toggleableItem(
+                checked = state.selectedSlot.target == SlotTarget.LOCK,
+                label = lockLabel,
+                onCheckedChange = { if (it) onSelectTarget(SlotTarget.LOCK) },
+                icon = { Icon(imageVector = Icons.Filled.Lock, contentDescription = null) },
+                weight = 1f
+            )
+        }
+
+        PhonePreviewFrame(
+            state = state,
+            previewUri = previewUri,
+            controller = controller,
+            onPickVideo = onPickVideo,
+            onUseFromLibrary = onUseFromLibrary
+        )
+
+        // Light / Dark appearance toggle below the frame (never clipped,
+        // never covering the playing video).
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .widthIn(min = 220.dp, max = 340.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ToggleButton(
                 checked = state.selectedSlot.mode == UiModeKind.LIGHT,
                 onCheckedChange = { if (it) onSelectMode(UiModeKind.LIGHT) },
+                buttonSize = ToggleButtonSize.Small,
                 icon = {
-                    Icon(imageVector = Icons.Filled.LightMode, contentDescription = null)
+                    Icon(
+                        imageVector = Icons.Filled.LightMode,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
                 },
                 modifier = Modifier.weight(1f)
-            ) { Text(stringResource(R.string.slot_light)) }
-
-            FilledTonalToggleButton(
+            ) { Text(stringResource(R.string.slot_light), maxLines = 1) }
+            ToggleButton(
                 checked = state.selectedSlot.mode == UiModeKind.DARK,
                 onCheckedChange = { if (it) onSelectMode(UiModeKind.DARK) },
+                buttonSize = ToggleButtonSize.Small,
                 icon = {
-                    Icon(imageVector = Icons.Filled.DarkMode, contentDescription = null)
+                    Icon(
+                        imageVector = Icons.Filled.DarkMode,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
                 },
                 modifier = Modifier.weight(1f)
-            ) { Text(stringResource(R.string.slot_dark)) }
+            ) { Text(stringResource(R.string.slot_dark), maxLines = 1) }
         }
 
-        Spacer(Modifier.height(16.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            WallpaperSlot.entries.forEach { slot ->
-                val info = state.infoFor(slot)
-                val selected = slot == state.selectedSlot
-                Surface(
-                    shape = CircleShape,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onSelectSlot(slot) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Box(
-                            Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (info.populated) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                        )
-                        Spacer(Modifier.size(6.dp))
+        if (previewUri != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 340.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (resolvedEntryFileName != null) {
+                    FilledTonalButton(onClick = onTune, modifier = Modifier.weight(1f)) {
+                        Icon(imageVector = Icons.Filled.Tune, contentDescription = null)
                         Text(
-                            text = slotShortLabel(slot),
-                            style = MaterialTheme.typography.labelSmall,
+                            text = stringResource(R.string.tune_video),
+                            modifier = Modifier.padding(start = 6.dp),
+                            maxLines = 1
+                        )
+                    }
+                }
+                FilledTonalButton(onClick = onPickVideo, modifier = Modifier.weight(1f)) {
+                    Icon(imageVector = Icons.Filled.Add, contentDescription = null)
+                    Text(
+                        text = "Replace",
+                        modifier = Modifier.padding(start = 6.dp),
+                        maxLines = 1
+                    )
+                }
+                if (state.selectedInfo.activeFileName != null) {
+                    FilledTonalButton(onClick = onClear, modifier = Modifier.weight(1f)) {
+                        Icon(imageVector = Icons.Filled.Close, contentDescription = null)
+                        Text(
+                            text = stringResource(R.string.clear_slot),
+                            modifier = Modifier.padding(start = 6.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -405,253 +511,335 @@ private fun SlotSelectorCard(
     }
 }
 
-// --------------------------------------------------------------------------------------
-// Preview card
-// --------------------------------------------------------------------------------------
-
 @Composable
-private fun PreviewCard(
+private fun PhonePreviewFrame(
     state: UiState,
-    viewModel: SettingsViewModel,
+    previewUri: android.net.Uri?,
+    controller: VideoPreviewController,
     onPickVideo: () -> Unit,
     onUseFromLibrary: () -> Unit
 ) {
-    val context = LocalContext.current
-    val selectedSlot = state.selectedSlot
-    val previewUri = remember(state.selectedSlot, state.slotStates, state.allLibraryVideos) {
-        viewModel.previewUriFor(state.selectedSlot)
-    }
-    val resolvedSlot = state.selectedInfo.resolution.resolvedSlot
-    val resolvedSettings = resolvedSlot?.let { slot ->
-        val fileName = state.infoFor(slot).previewFileName
-        state.infoFor(slot).playlist.firstOrNull { it.fileName == fileName }
-            ?: fileName?.let { VideoSettings(fileName = it, slot = slot) }
-    }
-    val previewFileName = resolvedSlot?.let { state.infoFor(it).previewFileName }
-
-    val scope = rememberCoroutineScope()
-    val fsm = remember { PreviewFsm() }
-    val stateRef by rememberUpdatedState(state)
-    val previewUriRef by rememberUpdatedState(previewUri)
-    val controller = remember {
-        VideoPreviewController(
-            context = context.applicationContext,
-            preferencesManager = PreferencesManager(context.applicationContext),
-            coroutineScope = scope,
-            previewFsm = fsm,
-            getSelectedVideoUri = { viewModel.previewUriFor(stateRef.selectedSlot) },
-            getSelectedSlot = { stateRef.selectedSlot },
-            onVideoMigrated = { viewModel.refresh() }
-        )
-    }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, controller) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> controller.onResume(previewUriRef)
-                Lifecycle.Event.ON_PAUSE -> controller.onPause()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            controller.onPause()
-            controller.unbind()
-        }
-    }
-    LaunchedEffect(previewUri, resolvedSettings) {
-        if (previewUri != null) {
-            controller.loadVideo(previewUri)
-            resolvedSettings?.let { controller.refreshTransforms(it, forceRedraw = true) }
-        } else {
-            controller.onPause()
-        }
-    }
-    LaunchedEffect(state.editingVideo != null) {
-        fsm.processEvent(
-            PreviewFsm.PreviewEvent.SheetVisibilityChanged(state.editingVideo != null)
-        )
-    }
-
-    ExpressiveCard {
-        if (state.isImporting) {
-            LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = slotLabel(selectedSlot),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f)
+    val frameShape = RoundedCornerShape(28.dp)
+    val isPlaying = previewUri != null
+    Box(
+        modifier = Modifier
+            .width(180.dp)
+            .aspectRatio(9f / 16f)
+            .clip(frameShape)
+            .background(
+                if (isPlaying) Color.Black
+                else MaterialTheme.colorScheme.surfaceContainerHighest
             )
-            if (previewFileName != null) {
-                Text(
-                    text = state.libraryFile(previewFileName)?.file?.name ?: previewFileName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(340.dp)
-                .clip(MaterialTheme.shapes.large)
-                .background(Color.Black)
-        ) {
-            if (previewUri != null) {
-                AndroidView(
-                    factory = { ctx -> TextureView(ctx).also { controller.bind(it) } },
-                    update = { controller.bind(it) },
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, frameShape)
+    ) {
+        if (isPlaying) {
+            AndroidView(
+                factory = { ctx -> TextureView(ctx).also { controller.bind(it) } },
+                update = { },
+                modifier = Modifier.fillMaxSize()
+            )
+            if (!state.selectedInfo.isDirect) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                     modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = state.selectedInfo.resolution.describe(),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (state.isImporting) {
+                Box(
+                    Modifier
                         .fillMaxSize()
-                        .clickable { onPickVideo() }
-                )
-                if (!state.selectedInfo.resolution.isDirect) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.inverseSurface,
-                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(12.dp)
-                    ) {
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularWavyProgressIndicator()
+                        Spacer(Modifier.height(12.dp))
                         Text(
-                            text = state.selectedInfo.resolution.describe(),
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            text = stringResource(R.string.importing_video),
+                            color = MaterialTheme.colorScheme.surface
                         )
                     }
                 }
-                if (state.isImporting) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularWavyProgressIndicator()
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = stringResource(R.string.importing_video),
-                                color = MaterialTheme.colorScheme.surface
-                            )
-                        }
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ) {
                     Icon(
                         imageVector = Icons.Filled.VideoLibrary,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(56.dp)
+                        modifier = Modifier
+                            .padding(14.dp)
+                            .size(28.dp)
                     )
-                    Spacer(Modifier.height(16.dp))
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = stringResource(R.string.preview_empty_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.preview_empty_body, slotLabel(state.selectedSlot)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(14.dp))
+                Button(onClick = onPickVideo) {
+                    Icon(imageVector = Icons.Filled.Add, contentDescription = null)
                     Text(
-                        text = stringResource(R.string.preview_empty_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = stringResource(R.string.pick_video),
+                        modifier = Modifier.padding(start = 6.dp),
+                        maxLines = 1
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.preview_empty_body, slotLabel(selectedSlot)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(20.dp))
-                    Button(onClick = onPickVideo) {
-                        Icon(imageVector = Icons.Filled.Add, contentDescription = null)
-                        Text(
-                            text = stringResource(R.string.pick_video),
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    }
-                    if (state.allLibraryVideos.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        TextButton(onClick = onUseFromLibrary) {
-                            Text(stringResource(R.string.use_from_library))
-                        }
-                    }
-                    if (state.isImporting) {
-                        Spacer(Modifier.height(16.dp))
-                        CircularWavyProgressIndicator()
+                }
+                if (state.allLibraryVideos.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    TextButton(onClick = onUseFromLibrary) {
+                        Text(stringResource(R.string.use_from_library), maxLines = 1)
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        // 2×2 slot status dots (populated / selected), one merged description.
+        SlotDots(state = state, modifier = Modifier.align(Alignment.TopEnd))
+    }
+}
+
+@Composable
+private fun SlotDots(state: UiState, modifier: Modifier = Modifier) {
+    val slotLabels = WallpaperSlot.entries.map { slotLabel(it) }
+    val description = WallpaperSlot.entries.zip(slotLabels).joinToString(separator = "; ") { (slot, label) ->
+        val info = state.infoFor(slot)
+        val status = if (info.populated) "populated" else "empty"
+        val selected = if (slot == state.selectedSlot) ", selected" else ""
+        "$label: $status$selected"
+    }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
+        modifier = modifier.padding(10.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(7.dp)
+                .semantics(mergeDescendants = true) { contentDescription = description },
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            FilledTonalButton(
-                onClick = onPickVideo,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(imageVector = Icons.Filled.Add, contentDescription = null)
-                Text(
-                    text = stringResource(R.string.pick_video),
-                    modifier = Modifier.padding(start = 6.dp),
-                    maxLines = 1
-                )
+            // Entries order: HOME_LIGHT, HOME_DARK / LOCK_LIGHT, LOCK_DARK.
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                SlotDot(state = state, slot = WallpaperSlot.HOME_LIGHT)
+                SlotDot(state = state, slot = WallpaperSlot.HOME_DARK)
             }
-            if (resolvedSettings != null) {
-                FilledTonalButton(
-                    onClick = { resolvedSlot?.let { viewModel.openVideoSettings(it, resolvedSettings.fileName) } },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(imageVector = Icons.Filled.Tune, contentDescription = null)
-                    Text(
-                        text = stringResource(R.string.tune_video),
-                        modifier = Modifier.padding(start = 6.dp),
-                        maxLines = 1
-                    )
-                }
-            }
-            if (state.selectedInfo.activeFileName != null) {
-                FilledTonalButton(
-                    onClick = { viewModel.clearSlot(selectedSlot) },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(imageVector = Icons.Filled.Close, contentDescription = null)
-                    Text(
-                        text = stringResource(R.string.clear_slot),
-                        modifier = Modifier.padding(start = 6.dp),
-                        maxLines = 1
-                    )
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                SlotDot(state = state, slot = WallpaperSlot.LOCK_LIGHT)
+                SlotDot(state = state, slot = WallpaperSlot.LOCK_DARK)
             }
         }
-        Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun SlotDot(state: UiState, slot: WallpaperSlot) {
+    val info = state.infoFor(slot)
+    val selected = slot == state.selectedSlot
+    val filled = info.populated
+    Box(
+        Modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(
+                if (filled) MaterialTheme.colorScheme.primary else Color.Transparent
+            )
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                shape = CircleShape
+            )
+    )
+}
+
+// --------------------------------------------------------------------------------------
+// Grouped settings (Android 17 Pixel Settings style)
+// --------------------------------------------------------------------------------------
+
+/**
+ * Outside group label + neutral `surfaceContainer` card. Rows inside are
+ * stacked with 2dp gaps; the card's 20dp shape clips the first/last row.
+ */
+@Composable
+private fun SettingsGroup(
+    label: String,
+    modifier: Modifier = Modifier,
+    trailingActions: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            trailingActions()
+        }
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
+        }
+    }
+}
+
+@Composable
+private fun GroupRow(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) { content() }
+}
+
+/** Connected expressive toggle segment row (2dp gaps) for single-choice settings. */
+@Composable
+private fun SegRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) { content() }
+}
+
+@Composable
+private fun SegToggle(
+    label: String,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    onSelect: () -> Unit
+) {
+    ToggleButton(
+        checked = checked,
+        onCheckedChange = { if (it) onSelect() },
+        modifier = modifier
+    ) {
         Text(
-            text = state.selectedInfo.resolution.describe(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/**
+ * Slider seeded once per (label + range) site; the value label reads the live
+ * [SliderState] so the readout tracks the thumb during a drag, and the value
+ * persists on drag finish. No external-value sync effect.
+ */
+@Composable
+private fun StrengthSlider(
+    label: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit = {},
+    onFinished: (Float) -> Unit
+) {
+    val sliderState: SliderState = remember(label, valueRange) {
+        SliderState(value = value.coerceIn(valueRange), trackRange = valueRange)
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = String.format(Locale.US, "%.1f", sliderState.value),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Slider(
+            state = sliderState,
+            onValueChange = onValueChange,
+            onValueChangeFinished = { onFinished(sliderState.value) },
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
 
 // --------------------------------------------------------------------------------------
-// Playlist card
+// Playlist group
 // --------------------------------------------------------------------------------------
 
 @Composable
-private fun PlaylistCard(
+private fun PlaylistGroup(
     state: UiState,
     viewModel: SettingsViewModel,
     onPickVideo: () -> Unit,
@@ -659,55 +847,49 @@ private fun PlaylistCard(
     onRequestRemove: (VideoSettings) -> Unit
 ) {
     val info = state.selectedInfo
-    ExpressiveCard {
-        Text(
-            text = stringResource(R.string.recent_files),
-            style = MaterialTheme.typography.titleLarge
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = slotLabel(state.selectedSlot),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(16.dp))
-
-        Text(
-            text = stringResource(R.string.playback_mode_setting),
-            style = MaterialTheme.typography.labelLarge
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PlaybackMode.entries.forEach { mode ->
-                FilledTonalToggleButton(
-                    checked = info.playbackMode == mode,
-                    onCheckedChange = { if (it) viewModel.setSlotPlaybackMode(state.selectedSlot, mode) },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = playbackModeLabel(mode),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+    SettingsGroup(
+        label = stringResource(R.string.recent_files),
+        trailingActions = {
+            IconButton(onClick = onPickVideo) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.add_video)
+                )
+            }
+            IconButton(onClick = onUseFromLibrary, enabled = state.allLibraryVideos.isNotEmpty()) {
+                Icon(
+                    imageVector = Icons.Filled.VideoLibrary,
+                    contentDescription = stringResource(R.string.use_from_library)
+                )
+            }
+        }
+    ) {
+        GroupRow {
+            Text(
+                text = stringResource(R.string.playback_mode_setting),
+                style = MaterialTheme.typography.labelLarge
+            )
+            Spacer(Modifier.height(8.dp))
+            SegRow {
+                PlaybackMode.entries.forEach { mode ->
+                    SegToggle(
+                        label = playbackModeLabel(mode),
+                        checked = info.playbackMode == mode,
+                        modifier = Modifier.weight(1f),
+                        onSelect = { viewModel.setSlotPlaybackMode(state.selectedSlot, mode) }
                     )
                 }
             }
         }
-
-        Spacer(Modifier.height(16.dp))
         if (info.playlist.isEmpty()) {
-            Text(
-                text = stringResource(R.string.playlist_instructions_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            GroupRow {
+                Text(
+                    text = stringResource(R.string.playlist_instructions_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         } else {
-            Text(
-                text = stringResource(R.string.playlist_instructions),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(8.dp))
             info.playlist.forEachIndexed { index, entry ->
                 PlaylistRow(
                     entry = entry,
@@ -720,34 +902,6 @@ private fun PlaylistCard(
                     onMoveDown = { viewModel.moveInPlaylist(state.selectedSlot, index, index + 1) },
                     onTune = { viewModel.openVideoSettings(entry) },
                     onRemove = { onRequestRemove(entry) }
-                )
-                if (index < info.playlist.lastIndex) {
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                }
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onPickVideo, modifier = Modifier.weight(1f)) {
-                Icon(imageVector = Icons.Filled.Add, contentDescription = null)
-                Text(
-                    text = stringResource(R.string.add_video),
-                    modifier = Modifier.padding(start = 6.dp),
-                    maxLines = 1
-                )
-            }
-            OutlinedButton(
-                onClick = onUseFromLibrary,
-                enabled = state.allLibraryVideos.isNotEmpty(),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(imageVector = Icons.Filled.VideoLibrary, contentDescription = null)
-                Text(
-                    text = stringResource(R.string.use_from_library),
-                    modifier = Modifier.padding(start = 6.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -767,18 +921,19 @@ private fun PlaylistRow(
     onTune: () -> Unit,
     onRemove: () -> Unit
 ) {
+    var menuExpanded by remember(entry.fileName, entry.slot) { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onActivate() }
-            .padding(vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             Modifier
-                .size(56.dp)
-                .clip(MaterialTheme.shapes.small)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .size(48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center
         ) {
             val file = recentFile?.file
@@ -811,54 +966,57 @@ private fun PlaylistRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (isActive) {
-                Spacer(Modifier.height(4.dp))
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.active_badge),
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(start = 4.dp)
-                        )
-                    }
-                }
+        }
+        if (isActive) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = stringResource(R.string.active_badge),
+                    modifier = Modifier
+                        .padding(6.dp)
+                        .size(16.dp)
+                )
             }
+            Spacer(Modifier.size(4.dp))
         }
-        IconButton(onClick = onMoveUp, enabled = canMoveUp) {
-            Icon(
-                imageVector = Icons.Filled.KeyboardArrowUp,
-                contentDescription = stringResource(R.string.move_up)
-            )
-        }
-        IconButton(onClick = onMoveDown, enabled = canMoveDown) {
-            Icon(
-                imageVector = Icons.Filled.KeyboardArrowDown,
-                contentDescription = stringResource(R.string.move_down)
-            )
-        }
-        IconButton(onClick = onTune) {
-            Icon(
-                imageVector = Icons.Filled.Tune,
-                contentDescription = stringResource(R.string.tune_video)
-            )
-        }
-        IconButton(onClick = onRemove) {
-            Icon(
-                imageVector = Icons.Filled.Delete,
-                contentDescription = stringResource(R.string.remove_action)
-            )
+        Box {
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = stringResource(R.string.more_options)
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.tune_video)) },
+                    leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
+                    onClick = { menuExpanded = false; onTune() }
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.move_up)) },
+                    leadingIcon = { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null) },
+                    onClick = { menuExpanded = false; onMoveUp() },
+                    enabled = canMoveUp
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.move_down)) },
+                    leadingIcon = { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null) },
+                    onClick = { menuExpanded = false; onMoveDown() },
+                    enabled = canMoveDown
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.remove_action)) },
+                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                    onClick = { menuExpanded = false; onRemove() }
+                )
+            }
         }
     }
 }
@@ -882,210 +1040,217 @@ private fun VideoThumbnail(file: File, modifier: Modifier = Modifier) {
             modifier = modifier
         )
     } else {
-        Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+        Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest))
     }
 }
 
 // --------------------------------------------------------------------------------------
-// Settings groups
+// Playback / Motion & Touch / Display / Battery groups
 // --------------------------------------------------------------------------------------
 
 @Composable
-private fun PlaybackSettingsCard(state: UiState, viewModel: SettingsViewModel) {
-    ExpressiveCard {
-        Text(
-            text = stringResource(R.string.settings_playback_header),
-            style = MaterialTheme.typography.titleLarge
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(stringResource(R.string.start_time_label), style = MaterialTheme.typography.labelLarge)
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SegToggle(
-                label = stringResource(R.string.start_time_resume),
-                checked = state.startTime == StartTime.RESUME,
-                modifier = Modifier.weight(1f),
-                onSelect = { viewModel.setStartTime(StartTime.RESUME) }
-            )
-            SegToggle(
-                label = stringResource(R.string.start_time_restart),
-                checked = state.startTime == StartTime.RESTART,
-                modifier = Modifier.weight(1f),
-                onSelect = { viewModel.setStartTime(StartTime.RESTART) }
-            )
-            SegToggle(
-                label = stringResource(R.string.start_time_random),
-                checked = state.startTime == StartTime.RANDOM,
-                modifier = Modifier.weight(1f),
-                onSelect = { viewModel.setStartTime(StartTime.RANDOM) }
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.status_bar_icons_label),
-            style = MaterialTheme.typography.labelLarge
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SegToggle(
-                label = stringResource(R.string.status_bar_auto),
-                checked = state.statusBarColor == StatusBarColor.AUTO,
-                modifier = Modifier.weight(1f),
-                onSelect = { viewModel.setStatusBarColor(StatusBarColor.AUTO) }
-            )
-            SegToggle(
-                label = stringResource(R.string.status_bar_light),
-                checked = state.statusBarColor == StatusBarColor.LIGHT,
-                modifier = Modifier.weight(1f),
-                onSelect = { viewModel.setStatusBarColor(StatusBarColor.LIGHT) }
-            )
-            SegToggle(
-                label = stringResource(R.string.status_bar_dark),
-                checked = state.statusBarColor == StatusBarColor.DARK,
-                modifier = Modifier.weight(1f),
-                onSelect = { viewModel.setStatusBarColor(StatusBarColor.DARK) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun MotionTouchCard(state: UiState, viewModel: SettingsViewModel) {
-    ExpressiveCard {
-        Text(
-            text = stringResource(R.string.settings_motion_header),
-            style = MaterialTheme.typography.titleLarge
-        )
-        Spacer(Modifier.height(16.dp))
-
-        SwitchRow(
-            title = stringResource(R.string.parallax_card_title),
-            subtitle = stringResource(R.string.parallax_description),
-            checked = state.parallaxEnabled,
-            onCheckedChange = viewModel::setParallaxEnabled
-        )
-        if (state.parallaxEnabled) {
+private fun PlaybackGroup(state: UiState, viewModel: SettingsViewModel) {
+    SettingsGroup(label = stringResource(R.string.settings_playback_header)) {
+        GroupRow {
+            Text(stringResource(R.string.start_time_label), style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(8.dp))
-            StrengthSlider(
-                label = stringResource(R.string.parallax_strength_label),
-                value = state.parallaxStrength,
-                valueRange = 0.1f..1.5f,
-                onFinished = viewModel::setParallaxStrength,
-                onValueChange = {}
-            )
-        }
-
-        HorizontalDivider(Modifier.padding(vertical = 16.dp))
-        Text(
-            text = stringResource(R.string.touch_effects_label),
-            style = MaterialTheme.typography.labelLarge
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SegToggle(
-                label = stringResource(R.string.touch_effect_none),
-                checked = state.kineticEffect == KineticEffectType.NONE,
-                modifier = Modifier.weight(1f),
-                onSelect = { viewModel.setKineticEffect(KineticEffectType.NONE) }
-            )
-            SegToggle(
-                label = stringResource(R.string.touch_effect_bounce),
-                checked = state.kineticEffect == KineticEffectType.ELASTIC_BOUNCE,
-                modifier = Modifier.weight(1f),
-                onSelect = { viewModel.setKineticEffect(KineticEffectType.ELASTIC_BOUNCE) }
-            )
-            SegToggle(
-                label = stringResource(R.string.touch_effect_shake),
-                checked = state.kineticEffect == KineticEffectType.SEISMIC_JOLT,
-                modifier = Modifier.weight(1f),
-                onSelect = { viewModel.setKineticEffect(KineticEffectType.SEISMIC_JOLT) }
-            )
-            SegToggle(
-                label = stringResource(R.string.touch_effect_hop),
-                checked = state.kineticEffect == KineticEffectType.VERTICAL_HOP,
-                modifier = Modifier.weight(1f),
-                onSelect = { viewModel.setKineticEffect(KineticEffectType.VERTICAL_HOP) }
-            )
-        }
-        if (state.kineticEffect != KineticEffectType.NONE) {
-            Spacer(Modifier.height(8.dp))
-            StrengthSlider(
-                label = stringResource(R.string.touch_intensity_label),
-                value = state.kineticIntensity,
-                valueRange = 0.5f..2.0f,
-                onFinished = viewModel::setKineticIntensity,
-                onValueChange = {}
-            )
-            Spacer(Modifier.height(8.dp))
-            SwitchRow(
-                title = stringResource(R.string.haptics_label),
-                subtitle = stringResource(R.string.haptics_description),
-                checked = state.hapticsEnabled,
-                onCheckedChange = viewModel::setHapticsEnabled
-            )
-        }
-    }
-}
-
-@Composable
-private fun DisplayCard(state: UiState, viewModel: SettingsViewModel) {
-    ExpressiveCard {
-        Text(
-            text = stringResource(R.string.settings_display_header),
-            style = MaterialTheme.typography.titleLarge
-        )
-        Spacer(Modifier.height(8.dp))
-        SwitchRow(
-            title = stringResource(R.string.floating_preview_label),
-            subtitle = stringResource(R.string.floating_preview_description),
-            checked = state.floatingPreviewEnabled,
-            onCheckedChange = viewModel::setFloatingPreviewEnabled
-        )
-    }
-}
-
-@Composable
-private fun BatteryOptimizationCard(onOpenBatterySettings: () -> Unit) {
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(imageVector = Icons.Filled.BatteryChargingFull, contentDescription = null)
-                Text(
-                    text = stringResource(R.string.battery_warning_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 12.dp)
+            SegRow {
+                SegToggle(
+                    label = stringResource(R.string.start_time_resume),
+                    checked = state.startTime == StartTime.RESUME,
+                    modifier = Modifier.weight(1f),
+                    onSelect = { viewModel.setStartTime(StartTime.RESUME) }
+                )
+                SegToggle(
+                    label = stringResource(R.string.start_time_restart),
+                    checked = state.startTime == StartTime.RESTART,
+                    modifier = Modifier.weight(1f),
+                    onSelect = { viewModel.setStartTime(StartTime.RESTART) }
+                )
+                SegToggle(
+                    label = stringResource(R.string.start_time_random),
+                    checked = state.startTime == StartTime.RANDOM,
+                    modifier = Modifier.weight(1f),
+                    onSelect = { viewModel.setStartTime(StartTime.RANDOM) }
                 )
             }
-            Spacer(Modifier.height(8.dp))
+        }
+        GroupRow {
             Text(
-                text = stringResource(R.string.battery_warning_desc),
-                style = MaterialTheme.typography.bodyMedium
+                text = stringResource(R.string.status_bar_icons_label),
+                style = MaterialTheme.typography.labelLarge
             )
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = onOpenBatterySettings) {
-                Text(stringResource(R.string.battery_warning_btn))
+            Spacer(Modifier.height(8.dp))
+            SegRow {
+                SegToggle(
+                    label = stringResource(R.string.status_bar_auto),
+                    checked = state.statusBarColor == StatusBarColor.AUTO,
+                    modifier = Modifier.weight(1f),
+                    onSelect = { viewModel.setStatusBarColor(StatusBarColor.AUTO) }
+                )
+                SegToggle(
+                    label = stringResource(R.string.status_bar_light),
+                    checked = state.statusBarColor == StatusBarColor.LIGHT,
+                    modifier = Modifier.weight(1f),
+                    onSelect = { viewModel.setStatusBarColor(StatusBarColor.LIGHT) }
+                )
+                SegToggle(
+                    label = stringResource(R.string.status_bar_dark),
+                    checked = state.statusBarColor == StatusBarColor.DARK,
+                    modifier = Modifier.weight(1f),
+                    onSelect = { viewModel.setStatusBarColor(StatusBarColor.DARK) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MotionTouchGroup(state: UiState, viewModel: SettingsViewModel) {
+    SettingsGroup(label = stringResource(R.string.settings_motion_header)) {
+        GroupRow {
+            SwitchRow(
+                title = stringResource(R.string.parallax_card_title),
+                subtitle = stringResource(R.string.parallax_description),
+                checked = state.parallaxEnabled,
+                onCheckedChange = viewModel::setParallaxEnabled
+            )
+            if (state.parallaxEnabled) {
+                Spacer(Modifier.height(8.dp))
+                StrengthSlider(
+                    label = stringResource(R.string.parallax_strength_label),
+                    value = state.parallaxStrength,
+                    valueRange = 0.1f..1.5f,
+                    onFinished = viewModel::setParallaxStrength
+                )
+            }
+        }
+        GroupRow {
+            Text(
+                text = stringResource(R.string.touch_effects_label),
+                style = MaterialTheme.typography.labelLarge
+            )
+            Spacer(Modifier.height(8.dp))
+            SegRow {
+                SegToggle(
+                    label = stringResource(R.string.touch_effect_none),
+                    checked = state.kineticEffect == KineticEffectType.NONE,
+                    modifier = Modifier.weight(1f),
+                    onSelect = { viewModel.setKineticEffect(KineticEffectType.NONE) }
+                )
+                SegToggle(
+                    label = stringResource(R.string.touch_effect_bounce),
+                    checked = state.kineticEffect == KineticEffectType.ELASTIC_BOUNCE,
+                    modifier = Modifier.weight(1f),
+                    onSelect = { viewModel.setKineticEffect(KineticEffectType.ELASTIC_BOUNCE) }
+                )
+                SegToggle(
+                    label = stringResource(R.string.touch_effect_shake),
+                    checked = state.kineticEffect == KineticEffectType.SEISMIC_JOLT,
+                    modifier = Modifier.weight(1f),
+                    onSelect = { viewModel.setKineticEffect(KineticEffectType.SEISMIC_JOLT) }
+                )
+                SegToggle(
+                    label = stringResource(R.string.touch_effect_hop),
+                    checked = state.kineticEffect == KineticEffectType.VERTICAL_HOP,
+                    modifier = Modifier.weight(1f),
+                    onSelect = { viewModel.setKineticEffect(KineticEffectType.VERTICAL_HOP) }
+                )
+            }
+            if (state.kineticEffect != KineticEffectType.NONE) {
+                Spacer(Modifier.height(8.dp))
+                StrengthSlider(
+                    label = stringResource(R.string.touch_intensity_label),
+                    value = state.kineticIntensity,
+                    valueRange = 0.5f..2.0f,
+                    onFinished = viewModel::setKineticIntensity
+                )
+                Spacer(Modifier.height(8.dp))
+                SwitchRow(
+                    title = stringResource(R.string.haptics_label),
+                    subtitle = stringResource(R.string.haptics_description),
+                    checked = state.hapticsEnabled,
+                    onCheckedChange = viewModel::setHapticsEnabled
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DisplayGroup(state: UiState, viewModel: SettingsViewModel) {
+    SettingsGroup(label = stringResource(R.string.settings_display_header)) {
+        GroupRow {
+            SwitchRow(
+                title = stringResource(R.string.floating_preview_label),
+                subtitle = stringResource(R.string.floating_preview_description),
+                checked = state.floatingPreviewEnabled,
+                onCheckedChange = viewModel::setFloatingPreviewEnabled
+            )
+        }
+    }
+}
+
+@Composable
+private fun BatteryGroup(onOpenBatterySettings: () -> Unit) {
+    SettingsGroup(label = stringResource(R.string.action_battery_optimization)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.BatteryChargingFull,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(10.dp)
+                        .size(22.dp)
+                )
+            }
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.battery_warning_title),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = stringResource(R.string.battery_warning_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            FilledTonalButton(
+                onClick = onOpenBatterySettings,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            ) {
+                Text(stringResource(R.string.battery_warning_btn), maxLines = 1)
             }
         }
     }
 }
 
 // --------------------------------------------------------------------------------------
-// Set wallpaper CTA
+// Set wallpaper split CTA (floating)
 // --------------------------------------------------------------------------------------
 
 @Composable
-private fun SetWallpaperBar(
-    selectedSlot: WallpaperSlot,
+private fun SetWallpaperFab(
+    state: UiState,
+    enabled: Boolean,
     onSetWallpaper: (WallpaperSlot) -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val populatedSlots = WallpaperSlot.entries.filter { state.infoFor(it).populated }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1095,7 +1260,10 @@ private fun SetWallpaperBar(
     ) {
         SplitButtonLayout(
             leadingButton = {
-                SplitButtonDefaults.LeadingButton(onClick = { onSetWallpaper(selectedSlot) }) {
+                SplitButtonDefaults.LeadingButton(
+                    onClick = { onSetWallpaper(state.selectedSlot) },
+                    enabled = enabled
+                ) {
                     Icon(imageVector = Icons.Filled.Wallpaper, contentDescription = null)
                     Text(
                         text = stringResource(R.string.set_wallpaper),
@@ -1104,7 +1272,10 @@ private fun SetWallpaperBar(
                 }
             },
             trailingButton = {
-                SplitButtonDefaults.TrailingButton(onClick = { menuExpanded = true }) {
+                SplitButtonDefaults.TrailingButton(
+                    onClick = { menuExpanded = true },
+                    enabled = populatedSlots.isNotEmpty()
+                ) {
                     Icon(
                         imageVector = Icons.Filled.ArrowDropDown,
                         contentDescription = stringResource(R.string.set_wallpaper_options)
@@ -1116,13 +1287,13 @@ private fun SetWallpaperBar(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false }
         ) {
-            WallpaperSlot.entries.forEach { slot ->
+            populatedSlots.forEach { slot ->
                 DropdownMenuItem(
                     text = {
                         Text(stringResource(R.string.set_wallpaper_for_slot, slotLabel(slot)))
                     },
                     leadingIcon = {
-                        if (slot == selectedSlot) {
+                        if (slot == state.selectedSlot) {
                             Icon(imageVector = Icons.Filled.Check, contentDescription = null)
                         }
                     },
@@ -1137,7 +1308,7 @@ private fun SetWallpaperBar(
 }
 
 // --------------------------------------------------------------------------------------
-// Library picker
+// Library picker sheet
 // --------------------------------------------------------------------------------------
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1147,14 +1318,17 @@ private fun LibraryPickerSheet(
     onDismiss: () -> Unit,
     onPick: (String) -> Unit
 ) {
-    val sheetState = rememberBottomSheetState(initialValue = androidx.compose.material3.SheetValue.PartiallyExpanded)
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.PartiallyExpanded)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp)
         ) {
@@ -1177,7 +1351,7 @@ private fun LibraryPickerSheet(
                 )
             } else {
                 val inSlot = state.selectedInfo.playlist.map { it.fileName }.toSet()
-                LazyColumn {
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(state.allLibraryVideos, key = { it.file.name }) { recent ->
                         val alreadyInSlot = recent.file.name in inSlot
                         Row(
@@ -1190,8 +1364,8 @@ private fun LibraryPickerSheet(
                             Box(
                                 Modifier
                                     .size(48.dp)
-                                    .clip(MaterialTheme.shapes.small)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                                 contentAlignment = Alignment.Center
                             ) {
                                 VideoThumbnail(file = recent.file, modifier = Modifier.fillMaxSize())
@@ -1211,12 +1385,10 @@ private fun LibraryPickerSheet(
                                 )
                             }
                             if (alreadyInSlot) {
-                                AssistChip(
-                                    onClick = {},
-                                    label = { Text(stringResource(R.string.active_badge)) },
-                                    colors = AssistChipDefaults.assistChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                                    )
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = stringResource(R.string.active_badge),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -1232,104 +1404,8 @@ private fun LibraryPickerSheet(
 }
 
 // --------------------------------------------------------------------------------------
-// Shared bits
+// Labels
 // --------------------------------------------------------------------------------------
-
-@Composable
-private fun ExpressiveCard(content: @Composable () -> Unit) {
-    Card(
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(20.dp)) { content() }
-    }
-}
-
-@Composable
-private fun SegToggle(
-    label: String,
-    checked: Boolean,
-    modifier: Modifier = Modifier,
-    onSelect: () -> Unit
-) {
-    FilledTonalToggleButton(
-        checked = checked,
-        onCheckedChange = { if (it) onSelect() },
-        modifier = modifier
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun SwitchRow(
-    title: String,
-    subtitle: String? = null,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun StrengthSlider(
-    label: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    onValueChange: (Float) -> Unit,
-    onFinished: (Float) -> Unit
-) {
-    val sliderState = rememberSliderState(
-        value = value,
-        steps = 0,
-        trackRange = valueRange
-    )
-    LaunchedEffect(value) {
-        if (!sliderState.isDragging && kotlin.math.abs(sliderState.value - value) > 0.0001f) {
-            sliderState.value = value.coerceIn(valueRange)
-        }
-    }
-    Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = String.format(Locale.US, "%.1f", value),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Slider(
-            state = sliderState,
-            onValueChange = onValueChange,
-            onValueChangeFinished = { onFinished(sliderState.value) },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
 
 @Composable
 private fun slotLabel(slot: WallpaperSlot): String = stringResource(
@@ -1342,16 +1418,6 @@ private fun slotLabel(slot: WallpaperSlot): String = stringResource(
 )
 
 @Composable
-private fun slotShortLabel(slot: WallpaperSlot): String = stringResource(
-    when (slot) {
-        WallpaperSlot.HOME_LIGHT -> R.string.slot_pill_home_light
-        WallpaperSlot.HOME_DARK -> R.string.slot_pill_home_dark
-        WallpaperSlot.LOCK_LIGHT -> R.string.slot_pill_lock_light
-        WallpaperSlot.LOCK_DARK -> R.string.slot_pill_lock_dark
-    }
-)
-
-@Composable
 private fun playbackModeLabel(mode: PlaybackMode): String = stringResource(
     when (mode) {
         PlaybackMode.LOOP -> R.string.playback_mode_loop
@@ -1360,4 +1426,3 @@ private fun playbackModeLabel(mode: PlaybackMode): String = stringResource(
         PlaybackMode.SHUFFLE -> R.string.playback_mode_shuffle
     }
 )
-

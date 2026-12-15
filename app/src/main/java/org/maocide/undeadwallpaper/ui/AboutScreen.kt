@@ -1,6 +1,7 @@
 package org.maocide.undeadwallpaper.ui
 
 import android.content.Intent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -18,17 +20,19 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -60,8 +65,9 @@ fun AboutScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         topBar = {
-            TopAppBar(
+            LargeTopAppBar(
                 title = { Text(stringResource(R.string.action_settings)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -70,7 +76,11 @@ fun AboutScreen(
                             contentDescription = stringResource(R.string.back)
                         )
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
             )
         }
     ) { padding ->
@@ -79,100 +89,76 @@ fun AboutScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth()
+            // Hero (no card): app identity on the root surface.
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.primary
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_launcher_foreground),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(72.dp)
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineMedium
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        text = stringResource(R.string.about_description),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        modifier = Modifier
+                            .padding(20.dp)
+                            .size(64.dp)
                     )
                 }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineMedium
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.about_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp)
+                )
             }
 
-            Card(
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(20.dp)) {
-                    Text(
-                        text = stringResource(R.string.about_header_features),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(stringResource(R.string.about_feature_loops), style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.about_feature_freedom), style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.about_feature_control), style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.about_feature_slots), style = MaterialTheme.typography.bodyMedium)
-                }
+            AboutGroup(label = stringResource(R.string.about_header_features)) {
+                AboutRow { Text(stringResource(R.string.about_feature_loops), style = MaterialTheme.typography.bodyMedium) }
+                AboutRow { Text(stringResource(R.string.about_feature_freedom), style = MaterialTheme.typography.bodyMedium) }
+                AboutRow { Text(stringResource(R.string.about_feature_control), style = MaterialTheme.typography.bodyMedium) }
+                AboutRow { Text(stringResource(R.string.about_feature_slots), style = MaterialTheme.typography.bodyMedium) }
             }
 
-            Card(
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(8.dp)) {
-                    LinkRow(
-                        title = stringResource(R.string.github_label),
-                        subtitle = stringResource(R.string.github_profile_url),
-                        onClick = { openUrl(context, context.getString(R.string.github_profile_url)) }
-                    )
-                    HorizontalDivider(Modifier.padding(horizontal = 12.dp))
-                    LinkRow(
-                        title = stringResource(R.string.license_label),
-                        subtitle = stringResource(R.string.license_url),
-                        onClick = { openUrl(context, context.getString(R.string.license_url)) }
-                    )
-                }
+            AboutGroup(label = stringResource(R.string.github_label)) {
+                LinkRow(
+                    title = stringResource(R.string.github_label),
+                    subtitle = stringResource(R.string.github_profile_url),
+                    onClick = { openUrl(context, context.getString(R.string.github_profile_url)) }
+                )
+                LinkRow(
+                    title = stringResource(R.string.license_label),
+                    subtitle = stringResource(R.string.license_url),
+                    onClick = { openUrl(context, context.getString(R.string.license_url)) }
+                )
             }
 
-            Card(
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(20.dp)) {
-                    Text(
-                        text = stringResource(R.string.debug_options_header),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                    Spacer(Modifier.height(8.dp))
+            AboutGroup(label = stringResource(R.string.debug_options_header)) {
+                AboutRow {
                     Text(
                         text = stringResource(R.string.debug_logging_description),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -196,13 +182,13 @@ fun AboutScreen(
                             onClick = { viewModel.clearLogs() },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(stringResource(R.string.debug_clear_log))
+                            Text(stringResource(R.string.debug_clear_log), maxLines = 1)
                         }
                         Button(
                             onClick = { showShareConfirm = true },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(stringResource(R.string.debug_share_log))
+                            Text(stringResource(R.string.debug_share_log), maxLines = 1)
                         }
                     }
                 }
@@ -230,6 +216,41 @@ fun AboutScreen(
     }
 }
 
+/** Outside label + neutral `surfaceContainer` card, matching Settings groups. */
+@Composable
+private fun AboutGroup(
+    label: String,
+    content: @Composable () -> Unit
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
+        }
+    }
+}
+
+@Composable
+private fun AboutRow(content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) { content() }
+}
+
 @Composable
 private fun LinkRow(
     title: String,
@@ -239,7 +260,8 @@ private fun LinkRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -250,12 +272,12 @@ private fun LinkRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        IconButton(onClick = onClick) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                contentDescription = title
-            )
-        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+            contentDescription = title,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
