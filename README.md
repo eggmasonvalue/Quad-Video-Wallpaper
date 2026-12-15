@@ -4,15 +4,7 @@ An offline, OpenGL-accelerated, Media3 ExoPlayer video live wallpaper app redesi
 
 > Fork of [maocide/UndeadWallpaper](https://github.com/maocide/UndeadWallpaper) (GPLv3), reworked for modern Pixel devices (Android 15–17, `minSdk 35`, `compileSdk 37.1`).
 
-**▶ Watch the demo:** [assets/demo.mp4](assets/demo.mp4) — a full-resolution screen recording of the app in use.
-
-<!--
-GitHub only renders an inline video player for a
-https://github.com/user-attachments/assets/<uuid> URL (it strips <video>
-tags and ignores raw .mp4 embeds). To get an inline player, drag
-assets/demo.mp4 into the GitHub web editor (github.com) and replace the
-link above with the generated user-attachments URL.
--->
+https://github.com/user-attachments/assets/cde1eab3-93fd-423b-a361-899cf425a27a
 
 ## Highlights
 
