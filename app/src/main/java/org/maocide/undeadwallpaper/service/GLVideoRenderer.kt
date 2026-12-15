@@ -102,10 +102,9 @@ class GLVideoRenderer(private val context: Context, private val onGlContextLost:
     @Volatile
     private var isTransitioning = false
 
-    // Preview watermark overlay
+    // Preview mode flag (used for EGL config selection)
     @Volatile
     private var isPreview = false
-    private val badgeOverlay by lazy { PreviewBadgeOverlay(context) }
 
     // Zero-decoder static error fallback overlay
     @Volatile
@@ -320,12 +319,7 @@ class GLVideoRenderer(private val context: Context, private val onGlContextLost:
     fun isTransitioning(): Boolean = isTransitioning
 
     fun setIsPreview(preview: Boolean) {
-        if (this.isPreview != preview) {
-            this.isPreview = preview
-            if (preview) {
-                badgeOverlay.randomizePlacement()
-            }
-        }
+        this.isPreview = preview
     }
 
     fun onSurfaceChanged(width: Int, height: Int) {
@@ -486,10 +480,6 @@ class GLVideoRenderer(private val context: Context, private val onGlContextLost:
 
         if (isErrorFallback) {
             staticErrorOverlay.draw(viewportWidth, viewportHeight, programId)
-        }
-
-        if (isPreview) {
-            badgeOverlay.draw(viewportWidth, viewportHeight, programId)
         }
     }
 
@@ -658,15 +648,10 @@ class GLVideoRenderer(private val context: Context, private val onGlContextLost:
             GLES20.glUniform1i(sTextureHandle, 0)
         }
 
-        if (isPreview) {
-            badgeOverlay.initGL(programId)
-        }
-
         FileLogger.i(tag, "GL Initialized!")
     }
 
     private fun releaseGL() {
-        badgeOverlay.release()
         staticErrorOverlay.release()
 
         if (eglDisplay !== EGL10.EGL_NO_DISPLAY) {
