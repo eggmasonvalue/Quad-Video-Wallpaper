@@ -1,57 +1,165 @@
-### 🧟‍♂️ The Horde's Survival Guide: Troubleshooting & FAQ
+# Video Wallpaper — FAQ
 
-**Q: My wallpaper freezes, stops playing, or reverts to a static background. Why?**
+Video Wallpaper is an offline, Pixel-first live wallpaper app built with
+Jetpack Compose and Material 3 Expressive. It turns videos stored on your
+phone into animated home and lock screen wallpapers. It requires
+Android 15 or newer (minSdk 35).
 
-**A:** Your phone’s OS is acting like a ruthless zombie hunter. Aggressive battery optimizations are silently killing the wallpaper service in the background.
+## Does it work out of the box?
 
-* **The Fix:** UndeadWallpaper has a built-in "Allow Background Performance" card. Tap "Fix" and follow the instructions to jump into your settings.
-* **Crucial Step:** Do _not_ just flip the main background toggle. You must actively tap into the app's battery settings and select **Unrestricted** (or "Don't Optimize"). Once you untether it, the warning card will disappear.
+Yes. The app ships with built-in default wallpapers:
 
-**Q: Can I set a different video for the Lock Screen and the Home Screen?**
+- **Light:** *Rowing Past the Break — Day*
+- **Dark:** *Rowing Past the Break — Dawn*
 
-**A:** **No.** Android’s native Live Wallpaper API has a fundamental architectural disconnect: while the system picker lets you manually assign services to Home or Lock, an app cannot programmatically target a specific screen or even query which screen a running `WallpaperService` is bound to (a gap that remains unfixed through Android 17).
+They are set up for the Home Light and Home Dark slots, so the wallpaper
+plays as soon as you apply Video Wallpaper as your live wallpaper — no
+video needs to be picked first. Lock screen slots fall back to the
+matching Home video until you assign one of your own (see below).
 
-* **Why Dual-Service Workarounds Fail:** Supporting both from one app requires hardcoding two duplicate `WallpaperService` stubs, alternating video bindings blindly, and dumping users into Android's confusing system picker to guess which service goes where—usually limited to one static clip per screen.
-* **Hardware Decoder Exhaustion:** Running two concurrent video playlists inside one app process/VM collides directly over hardware `MediaCodec` decoders, triggering frame freezes and decoder starvation whenever the OS switches between Lock and Home. *(Two isolated app VMs handle dual hardware decoding cleaner than jamming duplicated services into one package.)* Until Android exposes a unified multi-target Live Wallpaper API, UndeadWallpaper remains focused on one deterministic, decoder-safe pipeline.
+## Can I use different videos on the Home screen and Lock screen, and for Light and Dark mode?
 
-**Q: How do Undead Affects work? Why don\'t they trigger on some phones?**
+Yes — this is a headline feature of this fork. There are four independent
+slots: **Home Light, Home Dark, Lock Light, and Lock Dark**. Switch
+between them with the Home/Lock and Light/Dark toggles at the top of the
+settings screen, and assign a video (or playlist) to each one.
 
-**A:** Undead Affects is a high-performance kinetic physics engine calculated via real-time spring math and vsync Choreographer interpolation. Reactions (Shake, Hop, Bounce) are projected instantaneously through OpenGL matrix transforms at your display's native refresh rate—with synchronized haptics and zero video decoder overhead.
+The wallpaper switches automatically when the system reports a
+home/lock change or a light/dark theme change. If a slot is empty, the
+app falls back in this order, and the preview shows a “Falling back to …”
+badge so you know which video will actually play:
 
-* **Launcher Touch Limitations:** Live wallpapers can only react to touches if your desktop launcher actively forwards window touch events through to the background wallpaper layer. Standard Android and customizable launchers (such as Nova, Niagara, or Smart Launcher) forward these touches seamlessly. However, certain aggressive proprietary OEM launchers (such as some MIUI/HyperOS, EMUI, or XOS builds) completely swallow all touch inputs at the desktop surface, blocking any live wallpaper from receiving tap events.
+1. The exact slot (e.g. Lock Dark)
+2. Same screen, other theme (Lock Light)
+3. Other screen, same theme (Home Dark)
+4. Other screen, other theme (Home Light)
 
-**Q: I have a Xiaomi/POCO/Redmi phone. The video applies to my Home Screen, but my Lock Screen is still static.**
+Note that a few phone makers (notably some Xiaomi/HyperOS builds)
+restrict third-party live wallpapers on the lock screen regardless of
+app settings. If your lock screen stays static there, first make sure
+Video Wallpaper is applied to both Home and Lock screens in the system
+live wallpaper picker.
 
-**A:** Xiaomi's MIUI/HyperOS actively blocks third-party live wallpapers on the lock screen. To bypass this:
+## How do I pick a custom video?
 
-1. Open your phone's default **Themes** app.
-2. Find any default **Live Wallpaper** and apply it to BOTH your Home and Lock screens.
-3. Open UndeadWallpaper and apply your video. The OS will now allow the app to override the stock wallpaper.
+1. Select the slot you want to change (Home or Lock, Light or Dark).
+2. Tap **Pick video** (or **Replace**, or **Add video** in the playlist
+   section) and choose a video in the Android system file picker. The
+   app reads only the video you pick — it does not scan your whole
+   media library.
+3. Or tap **Use from library** to assign a video you already imported
+   to this slot, without copying it again.
+4. Tap **Tune** to adjust that video for this slot: scaling
+   (Fit/Fill/Stretch), zoom, pan, rotation, flip, brightness, contrast,
+   and saturation.
+5. Tap **Set wallpaper** and confirm Video Wallpaper in the system
+   picker. Choose playback behaviour per slot under **Playback**
+   (Loop, One-shot, Loop all, or Shuffle).
 
-**Q: Why do my status bar icons turn dark/gray instead of matching the wallpaper colors?**
+Each slot keeps its own playback mode and per-video tuning, so the same
+file can be framed differently on Home and Lock screens.
 
-**A:** UndeadWallpaper actively extracts Material You colors and sends a direct suggestion to your system. If your icons look wrong, your OS is ignoring the app.
+## How do I clear a slot or go back to a previous video?
 
-* **Samsung Users:** The One UI 8.5 update broke compatibility and ignores standard Android color codes. Instead, it forcefully scans the screen and tries to guess the colors on its own. This still works flawlessly on Pixels, vanilla Android, and older One UI versions, but for modern Samsung devices, it is an unfixable OS quirk for now.
+Select the slot, then tap **Clear**. That removes the active video from
+that slot; playlist entries and imported files are kept, so you can
+re-assign a video from your library at any time. To remove a video from
+a slot's playlist entirely, use the remove action in the playlist
+section and confirm.
 
-**Q: The file picker doesn't show video thumbnails, or the picker is missing entirely!**
+Clearing a slot does not leave you with a broken wallpaper: the
+fallback chain above applies, so another populated slot (or a built-in
+default) is shown instead.
 
-**A:** UndeadWallpaper strictly uses Android's native system file picker to guarantee security and privacy.
+## Which video formats are supported? Do I need a hardware decoder?
 
-* If thumbnails are missing (grey icons), your specific custom ROM likely stripped out the system media indexer.
-* If the file picker crashes or is completely missing, your custom ROM is missing core Android components. Try installing the official **Files by Google** app from the Play Store, or ensure you have properly flashed GApps.
+The picker offers `video/*` files, and imports are validated as real,
+playable video before they are copied in. In practice:
 
-**Q: Why doesn't the app support GIFs or other image sequences?**
+- **Most reliable:** MP4 (H.264), at or below 4K. MP4 files decode
+  efficiently on virtually every Android phone.
+- **Depends on your phone:** other containers and codecs (such as
+  MKV, WebM, HEVC, or AV1) only play if your device has a codec that
+  can decode them — ideally in hardware. If a video stutters, freezes,
+  or fails to play, re-encode it to MP4/H.264.
+- **Limits:** files up to 500 MB and up to roughly 4K resolution
+  (about 12 megapixels per frame) are accepted. Very large or
+  high-frame-rate videos can exceed what a phone's hardware decoder
+  can handle smoothly, even if the file itself is valid.
+- **GIFs and image sequences are not supported.** A GIF is decoded
+  frame-by-frame in software, which drains battery. Convert it to an
+  MP4 clip first.
 
-**A:** Because a GIF is not really a video... it is an image sequence.
+Video Wallpaper plays video through Android's hardware-accelerated
+Media3 ExoPlayer/OpenGL pipeline, so playback uses the phone's
+dedicated video decoder chip rather than the CPU wherever the device
+supports it.
 
-* **The Battery Killer:** Playing a GIF forces your phone's CPU to manually decode and draw every single frame continuously. Apps that allow this cause massive, silent battery drain.
-* **The Video Advantage:** Actual video files (`.mp4`, `.mkv`) use native hardware acceleration. Your phone has a dedicated silicon chip just for decoding video, which is incredibly efficient and uses almost zero extra battery (perfect for handheld gaming devices and power users!).
-* **The Fix:** Convert the GIF into an `.mp4` clip first.
+## How much battery does it use?
 
-**Q: When I open my app drawer, the background blurs a static image of Zombillie instead of my video. Why?**
+Hardware video decoding is far cheaper than software decoding, but a
+live wallpaper is still a continuously running background service, so
+some drain is unavoidable. To keep it low:
 
-**A:** Your phone’s manufacturer is taking a lazy shortcut to save battery.
+- Prefer a single seamlessly looping clip over long playlists.
+- Avoid unnecessarily large resolutions and extreme frame rates —
+  downscale to your screen size if the original is much larger.
+- Be aware that effects such as parallax and touch effects add a
+  small amount of GPU work.
 
-* **The Technical Reason:** Blurring live video in real-time requires constant GPU power. Aggressive custom interfaces (like Infinix's XOS or certain Xiaomi builds) refuse to do this. Instead, their launcher asks the OS for the app's default, hardcoded static thumbnail—our mascot, Zombillie—and just blurs that image instead.
-* **The Fix:** Because Android requires that fallback thumbnail to be permanently baked into the app's installation file, third-party apps cannot dynamically change it to match your video. To get a true, live video blur, you either have to switch to a well-behaved custom launcher (like **Nova** or **Smart Launcher**) or just embrace your new zombie app drawer companion!
+## My wallpaper freezes, stops, or reverts to a static background. Why?
+
+Usually the phone maker's battery optimisation is killing the
+wallpaper service in the background:
+
+1. Look for the built-in **Allow background performance** card in the
+   app and tap **Fix**.
+2. In the system battery settings for Video Wallpaper, allow
+   background usage and select **Unrestricted** (wording varies by
+   manufacturer; “Don't optimise” is the equivalent on some phones).
+   Merely toggling a main battery switch is often not enough on
+   aggressive OEM builds.
+
+If it still stops, re-apply the wallpaper with **Set wallpaper**, and
+check for a phone-maker “battery saver” or app-lock feature that
+supersedes the system setting.
+
+## Touch effects and parallax don't react. Why?
+
+**Touch effects** (Bounce, Shake, Hop) and **parallax** only work if
+your launcher forwards touches and page swipes to the wallpaper layer.
+Many stock launchers do; some heavily customised OEM launchers
+swallow those touches before they reach the wallpaper, and no
+wallpaper app can work around that. Trying a different launcher is
+the usual fix. For the same reason, some launchers show a blurred
+static frame in the app drawer instead of blurring the live video —
+that is a launcher battery-saving shortcut, not something the
+wallpaper controls.
+
+## Why don't my status bar icons match the wallpaper colours?
+
+The app extracts colours from your video (Material You dynamic
+colour) and suggests matching status bar icon colours to the system.
+Some manufacturers ignore or override those suggestions — notably,
+some Samsung One UI versions rescan the screen and choose colours
+themselves. On Pixel and near-stock Android this normally works as
+expected; where it doesn't, it is an OS limitation rather than a
+setting in this app.
+
+## The file picker shows no thumbnails, or the picker is missing
+
+The app deliberately uses the Android system file picker so it never
+needs broad storage access. Grey or missing thumbnails usually mean
+the ROM's media indexer is disabled or stripped; a missing/broken
+picker means the system documents/media provider is missing on that
+ROM. Re-enabling or reinstalling your system documents provider (or
+using a stock-based ROM) fixes both.
+
+## Is my data private?
+
+Yes. Video Wallpaper is completely offline: it has no INTERNET
+permission, no analytics, no tracking, and no ads. It only reads the
+videos you explicitly pick (plus the bundled defaults), and everything
+stays on your device. Debug logging is optional, off unless you turn
+it on, and a log only leaves the phone if you explicitly share it.
+See [PRIVACY_POLICY.md](PRIVACY_POLICY.md) for details.

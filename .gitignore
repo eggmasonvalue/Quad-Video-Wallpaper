@@ -1,6 +1,6 @@
 *.iml
 .gradle
-/local.properties
+local.properties
 /.idea/caches
 /.idea/libraries
 /.idea/modules.xml
@@ -12,12 +12,10 @@
 /captures
 .externalNativeBuild
 .cxx
-local.properties
 /_mat
 /.kotlin
 
 # Generated build files
-/build
 /app/build
 /app/release/
 /dist/
@@ -26,9 +24,6 @@ build.sh
 # IDE files
 .idea/
 .vscode/
-
-# Local configuration
-local.properties
 
 # R8 / Proguard Mapping Files
 **/mapping.txt

@@ -1079,12 +1079,6 @@ private fun PlaybackGroup(state: UiState, viewModel: SettingsViewModel) {
                     modifier = Modifier.weight(1f),
                     onSelect = { viewModel.setStartTime(StartTime.RESTART) }
                 )
-                SegToggle(
-                    label = stringResource(R.string.start_time_random),
-                    checked = state.startTime == StartTime.RANDOM,
-                    modifier = Modifier.weight(1f),
-                    onSelect = { viewModel.setStartTime(StartTime.RANDOM) }
-                )
             }
         }
         GroupRow {

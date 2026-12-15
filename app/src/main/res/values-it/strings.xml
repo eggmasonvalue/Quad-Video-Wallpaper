@@ -10,10 +10,8 @@
     <string name="pick_video">Scegli Video</string>
     <string name="playback_mode_setting">Modalita Playback</string>
     <string name="recent_files">Playlist</string>
-    <string name="playlist_instructions">Tieni premuto per riordinare. Scorri a sinistra o a destra per rimuovere.</string>
     <string name="playlist_instructions_empty">Nessun video in questo slot. Tocca Aggiungi video per sceglierne uno.</string>
     <string name="wallpaper_description">Uno sfondo animato che riproduce video.</string>
-    <string name="activating_wallpaper_message">Attivazione dello sfondo…</string>
     <string name="select_video_first_message">Si prega di selezionare un video</string>
 
     <!-- About Page Strings -->
@@ -29,26 +27,17 @@
     <string name="scaling_mode_fit">Adatta</string>
     <string name="scaling_mode_fill">Riempi</string>
     <string name="scaling_mode_stretch">Stira</string>
-    <string name="advanced">Avanzate</string>
     <string name="horizontal_position">Posizione Orizzontale</string>
     <string name="vertical_position">Posizione Verticale</string>
     <string name="zoom">Zoom</string>
     <string name="brightness">Luminosità</string>
     <string name="contrast">Contrasto</string>
     <string name="saturation">Saturazione</string>
-    <string name="reset">Ripristina</string>
-    <string name="reset_all">Ripristina tutto</string>
     <string name="rotation">Rotazione</string>
 
     <!-- Error and Warning Messages -->
-    <string name="error_permission_failed">Impossibile ottenere l\'autorizzazione per il file selezionato.</string>
-    <string name="warning_4k_video">Attenzione: i video 4K potrebbero causare crash o lag su alcuni dispositivi.</string>
-    <string name="error_copy_failed">Impossibile copiare il file video.</string>
     <string name="error_cannot_play_video">Impossibile riprodurre questo file video.</string>
-    <string name="error_file_picker_not_available">Il selettore file non è disponibile nel sistema!</string>
-    <string name="error_could_not_read_video_duration">Impossibile leggere la durata del video.</string>
-    <string name="warning_random_start_time_delay">Random potrebbe causare ritardi a causa della ricerca</string>
-    <string name="error_video_too_large">Video troppo grande! La risoluzione massima supportata è 4K (UHD).</string>
+    <string name="error_unsupported_hardware_format">Questo formato video non è supportato dal decoder hardware di questo dispositivo.</string>
     <string name="error_open_settings_failed">Impossibile aprire le impostazioni</string>
     <string name="error_no_browser">Impossibile aprire il browser</string>
     <string name="error_device_not_supported">Il tuo dispositivo non supporta gli Sfondi Animati.</string>
@@ -71,12 +60,12 @@
     <string name="start_time_label">All\'avvio</string>
     <string name="start_time_resume">Riprendi</string>
     <string name="start_time_restart">Riavvia</string>
-    <string name="start_time_random">Casuale</string>
 
     <string name="breadcrumb_zoom">Zoom</string>
     <string name="breadcrumb_pan">Pan</string>
     <string name="breadcrumb_rotation">Rotazione</string>
     <string name="breadcrumb_colors">Colore</string>
+    <string name="breadcrumb_backdrop">Sfondo</string>
     <string name="breadcrumb_more">+%1$d altri</string>
 
     <string name="remove_file_title">Rimuovi Video</string>
@@ -88,10 +77,6 @@
     <string name="battery_warning_title">Consenti in Background</string>
     <string name="battery_warning_desc">Consenti a Sfondo video di essere eseguito in background per evitare che il sistema lo chiuda.</string>
     <string name="battery_warning_btn">Correggi</string>
-    <string name="battery_instruction_step_1">1. Tocca "Batteria dell'app"</string>
-    <string name="battery_instruction_step_2">2. Tocca "Consenti l'utilizzo in background"</string>
-    <string name="battery_instruction_step_3">3. Seleziona "Senza restrizioni"</string>
-    <string name="battery_warning_go_to_settings">Vai alle Impostazioni</string>
 
     <!-- Debug Logger -->
     <string name="log_enabled_toast">Registrazione su file locale abilitata</string>
@@ -101,21 +86,17 @@
     <string name="share_log_confirm">Condividi</string>
     <string name="share_log_cancel">Annulla</string>
     <string name="share_log_intent_title">Condividi Log di Debug</string>
-    <string name="log_empty_toast">File di log non trovato o vuoto</string>
     <string name="log_cleared_toast">File di log cancellato</string>
 
     <!-- Parallax -->
     <string name="parallax_card_title">Parallasse</string>
-    <string name="parallax_toggle_label">Parallasse Home Screen</string>
     <string name="parallax_description">Sposta il video mentre scorri le pagine. Zoomma leggermente il video per nascondere i bordi neri. Nota: potrebbe non funzionare con alcuni launcher personalizzati.</string>
     <string name="parallax_strength_label">Intensità Parallasse</string>
-    <string name="parallax_position_hint">Parallasse attivo: lo scorrimento della home sposta la posizione rispetto all\'anteprima.</string>
 
 
     <string name="mirror_video">Specchia Video</string>
     <string name="flip_horizontal">Orizzontale</string>
     <string name="flip_vertical">Verticale</string>
     <string name="error_file_too_large">Il video selezionato supera il limite di 500 MB.</string>
-    <string name="warning_status_bar_oem">Potrebbe non essere supportato da tutti i launcher.</string>
 
 </resources>

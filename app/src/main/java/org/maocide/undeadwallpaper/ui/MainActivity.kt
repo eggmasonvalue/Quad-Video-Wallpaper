@@ -87,11 +87,6 @@ private fun VideoWallpaperApp(viewModel: SettingsViewModel) {
                 Toast.LENGTH_SHORT
             ).show()
         } else {
-            Toast.makeText(
-                context,
-                context.getString(R.string.activating_wallpaper_message),
-                Toast.LENGTH_SHORT
-            ).show()
             launchWallpaperPicker(context)
         }
     }
@@ -164,7 +159,7 @@ private fun openFaq(context: android.content.Context) {
     try {
         context.startActivity(
             Intent(Intent.ACTION_VIEW).apply {
-                data = "https://github.com/maocide/UndeadWallpaper/blob/master/FAQ.md".toUri()
+                data = "https://github.com/eggmasonvalue/Quad-Video-Wallpaper/blob/master/FAQ.md".toUri()
             }
         )
     } catch (e: Exception) {

@@ -6,6 +6,7 @@ import android.os.UserManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -14,6 +15,16 @@ import org.maocide.undeadwallpaper.data.VideoFileManager
 import org.maocide.undeadwallpaper.utils.FileLogger
 
 class UndeadWallpaperApplication : Application() {
+
+    companion object {
+        /**
+         * First-launch startup maintenance (incl. default-video seeding). Assigned in
+         * [onCreate]; `SettingsViewModel.refresh()` awaits it via `join()` so the UI
+         * never publishes a pre-seeding empty snapshot. Null while Direct Boot-locked.
+         */
+        @Volatile
+        var startupMaintenanceJob: Job? = null
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -35,7 +46,7 @@ class UndeadWallpaperApplication : Application() {
         FileLogger.init(this)
 
         // Asynchronously perform storage and playlist startup maintenance on Dispatchers.IO
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        startupMaintenanceJob = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 VideoFileManager(this@UndeadWallpaperApplication).performStartupMaintenance()
             } catch (e: Exception) {

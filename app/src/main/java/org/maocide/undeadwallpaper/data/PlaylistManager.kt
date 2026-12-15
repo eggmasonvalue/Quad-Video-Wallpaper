@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import org.maocide.undeadwallpaper.model.PlaybackMode
 import org.maocide.undeadwallpaper.model.VideoSettings
 import org.maocide.undeadwallpaper.model.WallpaperSlot
+import org.maocide.undeadwallpaper.render.RenderGeometryCalculator
 import org.maocide.undeadwallpaper.utils.FileLogger
 import java.io.File
 
@@ -221,6 +222,12 @@ class PlaylistManager(
 
         val baseFileName = currentUri.toUri().lastPathSegment ?: ""
         val baseSettings = settingsMap[baseFileName] ?: prefs.getVideoSettings(slot, baseFileName)
+        val isBackdropVisible = RenderGeometryCalculator.isBackdropPotentiallyVisible(
+            settings = baseSettings,
+            viewportWidth = prefs.getRawScreenShortSide(),
+            viewportHeight = prefs.getRawScreenLongSide(),
+            isParallaxEnabled = prefs.isParallaxEnabled()
+        )
 
         var currentIndex = actualPlaylistUris.indexOf(currentUri)
         if (currentIndex == -1) currentIndex = 0
@@ -250,7 +257,7 @@ class PlaylistManager(
             val nextFileName = nextUriStr.toUri().lastPathSegment ?: ""
             val nextSettings = settingsMap[nextFileName] ?: prefs.getVideoSettings(slot, nextFileName)
 
-            if (baseSettings.hasSameVisualTransformsAs(nextSettings)) {
+            if (baseSettings.hasSameVisualTransformsAs(nextSettings, isBackdropVisible = isBackdropVisible)) {
                 chunkUris.add(nextUriStr)
             } else {
                 break

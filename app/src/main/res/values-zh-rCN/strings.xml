@@ -8,10 +8,8 @@
     <string name="pick_video">选择视频</string>
     <string name="playback_mode_setting">播放模式</string>
     <string name="recent_files">播放列表</string>
-    <string name="playlist_instructions">长按以重新排序。向左或向右滑动以移除。</string>
     <string name="playlist_instructions_empty">此槽位尚无视频。点击添加视频进行选择。</string>
     <string name="wallpaper_description">播放视频的动态壁纸。</string>
-    <string name="activating_wallpaper_message">正在激活壁纸…</string>
     <string name="select_video_first_message">请先选择一个视频</string>
     <string name="about_header_features">它的功能</string>
     <string name="about_feature_loops">• 丝滑循环：将您手机上的任何视频变成无缝、无卡顿的动态壁纸。</string>
@@ -26,25 +24,16 @@
     <string name="scaling_mode_fit">适应屏幕 (Fit)</string>
     <string name="scaling_mode_fill">填充屏幕 (Fill)</string>
     <string name="scaling_mode_stretch">拉伸屏幕 (Stretch)</string>
-    <string name="advanced">高级</string>
     <string name="horizontal_position">水平位置</string>
     <string name="vertical_position">垂直位置</string>
     <string name="zoom">缩放</string>
     <string name="brightness">亮度</string>
     <string name="contrast">对比度</string>
     <string name="saturation">饱和度</string>
-    <string name="reset">重置</string>
-    <string name="reset_all">全部重置</string>
     <string name="rotation">旋转</string>
 
-    <string name="error_permission_failed">无法获取所选文件的权限。</string>
-    <string name="warning_4k_video">警告：4K视频可能会在某些设备上导致崩溃或卡顿。</string>
-    <string name="error_copy_failed">复制视频文件失败。</string>
     <string name="error_cannot_play_video">无法播放此视频文件。</string>
-    <string name="error_file_picker_not_available">系统中没有可用的文件选择器！</string>
-    <string name="error_could_not_read_video_duration">无法读取视频时长。</string>
-    <string name="warning_random_start_time_delay">随机由于跳转可能会导致延迟</string>
-    <string name="error_video_too_large">视频过大！最高支持的分辨率为4K（UHD）。</string>
+    <string name="error_unsupported_hardware_format">此视频格式不受此设备硬件解码器的支持。</string>
     <string name="error_open_settings_failed">无法打开设置</string>
     <string name="error_no_browser">无法打开浏览器</string>
     <string name="error_device_not_supported">您的设备不支持动态壁纸。</string>
@@ -63,12 +52,12 @@
     <string name="start_time_label">可见时</string>
     <string name="start_time_resume">继续</string>
     <string name="start_time_restart">重新开始</string>
-    <string name="start_time_random">随机</string>
 
     <string name="breadcrumb_zoom">缩放</string>
     <string name="breadcrumb_pan">平移</string>
     <string name="breadcrumb_rotation">旋转</string>
     <string name="breadcrumb_colors">色彩</string>
+    <string name="breadcrumb_backdrop">背景</string>
     <string name="breadcrumb_more">+还有 %1$d 项</string>
 
     <string name="remove_file_title">移除视频</string>
@@ -79,10 +68,6 @@
     <string name="battery_warning_title">允许后台运行</string>
     <string name="battery_warning_desc">允许 视频壁纸 在后台运行，以防止系统将其关闭。</string>
     <string name="battery_warning_btn">修复</string>
-    <string name="battery_instruction_step_1">1. 点击 应用电池使用情况</string>
-    <string name="battery_instruction_step_2">2. 点击 允许后台使用</string>
-    <string name="battery_instruction_step_3">3. 允许并选择 无限制</string>
-    <string name="battery_warning_go_to_settings">前往设置</string>
 
     <string name="log_enabled_toast">已启用本地文件日志</string>
     <string name="log_disabled_toast">已禁用本地文件日志</string>
@@ -91,19 +76,15 @@
     <string name="share_log_confirm">分享</string>
     <string name="share_log_cancel">取消</string>
     <string name="share_log_intent_title">分享调试日志</string>
-    <string name="log_empty_toast">未找到日志文件或文件为空</string>
     <string name="log_cleared_toast">日志文件已清除</string>
     <string name="parallax_card_title">视差</string>
-    <string name="parallax_toggle_label">主屏幕视差</string>
     <string name="parallax_description">使视频随您滑动页面而移动。稍微放大视频以隐藏黑边。注意：并非所有自定义系统桌面应用都支持。</string>
     <string name="parallax_strength_label">视差强度</string>
-    <string name="parallax_position_hint">视差效果已启用：在主屏幕滑动时位置将偏离此预览。</string>
 
 
     <string name="mirror_video">镜像视频</string>
     <string name="flip_horizontal">水平</string>
     <string name="flip_vertical">垂直</string>
     <string name="error_file_too_large">所选视频超过了 500 MB 的限制。</string>
-    <string name="warning_status_bar_oem">可能不受所有启动器的支持。</string>
 
 </resources>

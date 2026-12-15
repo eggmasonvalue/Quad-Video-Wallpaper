@@ -17,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maocide.undeadwallpaper.R
+import org.maocide.undeadwallpaper.UndeadWallpaperApplication
 import org.maocide.undeadwallpaper.data.PlaylistManager
 import org.maocide.undeadwallpaper.data.PreferencesManager
 import org.maocide.undeadwallpaper.data.SlotResolver
@@ -130,6 +131,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun refresh() {
         viewModelScope.launch(Dispatchers.IO) {
+            // First-launch seeding/maintenance must finish before any slot/library
+            // read, otherwise a refresh that wins fileOpsMutex first would publish
+            // a permanently stale empty snapshot (no bus collection in the VM).
+            UndeadWallpaperApplication.startupMaintenanceJob?.join()
             val library = try {
                 videoFileManager.loadRecentFiles(performMaintenance = false)
                     .distinctBy { it.file.name }
@@ -278,6 +283,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     is VideoFileManager.CopyResult.SizeLimitExceeded -> showMessage(
                         R.string.error_file_too_large
                     )
+                    is VideoFileManager.CopyResult.UnsupportedHardwareFormat -> showMessage(
+                        R.string.error_unsupported_hardware_format
+                    )
                     else -> showMessage(R.string.error_cannot_play_video)
                 }
             } catch (e: CancellationException) {
@@ -411,29 +419,18 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
         persistJob?.cancel()
         persistJob = viewModelScope.launch(Dispatchers.IO) {
-            prefs.updateVideoSettings(updated.slot, updated.fileName) { updated }
-            WallpaperEventBus.emit(WallpaperEvent.VideoSettingsChanged(updated.fileName, updated.slot))
+            // Split emission lives in PreferencesManager.updateAndPersistVideoSettings:
+            // grading -> VideoSettingsChanged + anchor ThemeColorsChanged(slot);
+            // accent-only -> ThemeColorsChanged(slot) only; backdrop -> VideoSettingsChanged.
+            prefs.updateAndPersistVideoSettings(updated)
             refresh()
         }
     }
 
     fun resetEditingVideoTransforms() {
         val editing = _state.value.editingVideo ?: return
-        val reset = VideoSettings(
-            fileName = editing.fileName,
-            slot = editing.slot,
-            primaryColor = editing.primaryColor,
-            secondaryColor = editing.secondaryColor,
-            tertiaryColor = editing.tertiaryColor,
-            colorHints = editing.colorHints,
-            expectedFileSize = editing.expectedFileSize,
-            displayName = editing.displayName,
-            durationMs = editing.durationMs,
-            width = editing.width,
-            height = editing.height,
-            fps = editing.fps,
-            page = editing.page
-        )
+        // Copy-based reset preserves slot/page/metadata (incl. backdrop/accent defaults reset).
+        val reset = editing.resetUserCustomizations()
         // Bump the nonce + swap editing state synchronously so sheet sliders
         // re-seed (remember key) from the reset values, then persist once.
         _state.update { it.copy(editingVideo = reset, editingResetNonce = it.editingResetNonce + 1) }

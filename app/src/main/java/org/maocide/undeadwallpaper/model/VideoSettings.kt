@@ -2,6 +2,7 @@ package org.maocide.undeadwallpaper.model
 
 import android.content.Context
 import org.maocide.undeadwallpaper.R
+import org.maocide.undeadwallpaper.utils.ColorMathHelper
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -34,7 +35,16 @@ data class VideoSettings(
      */
     val slot: WallpaperSlot = WallpaperSlot.HOME_LIGHT,
     /** Legacy pagination bridge for the pre-slot UI; new code must use [slot]. */
-    val page: Int = 0
+    val page: Int = 0,
+    /**
+     * Letterbox/pillarbox canvas behind this video. Added AFTER [page] (and never
+     * before [slot]) so positional callers keying on (slot, page) are preserved.
+     * Legacy JSON without these fields decodes to the upstream defaults.
+     */
+    val backdropMode: BackdropMode = BackdropMode.AMBIENT_BLUR,
+    val backdropColor: Int = ColorMathHelper.DEFAULT_BACKDROP_COLOR,
+    /** Material You custom accent override; null means auto palette from extracted colors. */
+    val customAccentColor: Int? = null
 ) {
     fun getEffectiveDisplayName(): String {
         return displayName ?: fileName
@@ -70,6 +80,9 @@ data class VideoSettings(
         if (flipHorizontal != defaultSettings.flipHorizontal || flipVertical != defaultSettings.flipVertical) {
             changedLabels.add(context.getString(R.string.breadcrumb_flipped))
         }
+        if (backdropMode != defaultSettings.backdropMode) {
+            changedLabels.add(context.getString(R.string.breadcrumb_backdrop))
+        }
 
         if (changedLabels.isEmpty()) {
             return null
@@ -86,11 +99,52 @@ data class VideoSettings(
     }
 
     /**
+     * Resets all user-editable visual settings to their canonical defaults while
+     * strictly preserving immutable media metadata, extracted Material You colors,
+     * display name, expected integrity file size, [slot] and [page].
+     *
+     * Using [copy] guarantees that [slot] (and any field not listed here) is never
+     * silently dropped: `VideoSettings(fileName)` defaults to HOME_LIGHT, but the
+     * copy originates from `this`, so the entry's own slot survives the reset.
+     */
+    fun resetUserCustomizations(): VideoSettings {
+        val defaults = VideoSettings(fileName)
+        return copy(
+            scalingMode = defaults.scalingMode,
+            positionX = defaults.positionX,
+            positionY = defaults.positionY,
+            zoom = defaults.zoom,
+            rotation = defaults.rotation,
+            brightness = defaults.brightness,
+            contrast = defaults.contrast,
+            saturation = defaults.saturation,
+            flipHorizontal = defaults.flipHorizontal,
+            flipVertical = defaults.flipVertical,
+            backdropMode = defaults.backdropMode,
+            backdropColor = defaults.backdropColor,
+            customAccentColor = defaults.customAccentColor
+        )
+    }
+
+    /**
+     * Returns true if at least one user-editable customization differs from canonical defaults.
+     * Ignores system-owned metadata, extracted colors, and [slot]/[page] identity fields
+     * (all preserved by [resetUserCustomizations], so equality is exact).
+     */
+    fun hasUserCustomizations(): Boolean = this != resetUserCustomizations()
+
+    /**
      * Checks if this video shares the exact same OpenGL visual transforms as another video.
      * This is used to determine if ExoPlayer can gapless-transition between them without
      * a visual snap from the renderer matrix updating.
+     *
+     * @param isBackdropVisible Explicit occlusion signal from
+     *        [org.maocide.undeadwallpaper.render.RenderGeometryCalculator.isBackdropPotentiallyVisible].
+     *        When `false` (viewport fully occluded), differing backdrop modes or solid
+     *        colors are invisible and do not break gapless chunking. Defaults to `true`
+     *        (conservative: backdrop differences break chunking) for legacy callers.
      */
-    fun hasSameVisualTransformsAs(other: VideoSettings): Boolean {
+    fun hasSameVisualTransformsAs(other: VideoSettings, isBackdropVisible: Boolean = true): Boolean {
         val thisW = this.width ?: 0
         val thisH = this.height ?: 0
         val otherW = other.width ?: 0
@@ -107,6 +161,11 @@ data class VideoSettings(
             }
         }
 
+        val sameBackdrop = !isBackdropVisible || (
+            this.backdropMode == other.backdropMode &&
+                (this.backdropMode != BackdropMode.SOLID_COLOR || this.backdropColor == other.backdropColor)
+            )
+
         return this.scalingMode == other.scalingMode &&
                 this.positionX == other.positionX &&
                 this.positionY == other.positionY &&
@@ -116,6 +175,7 @@ data class VideoSettings(
                 this.contrast == other.contrast &&
                 this.saturation == other.saturation &&
                 this.flipHorizontal == other.flipHorizontal &&
-                this.flipVertical == other.flipVertical
+                this.flipVertical == other.flipVertical &&
+                sameBackdrop
     }
 }

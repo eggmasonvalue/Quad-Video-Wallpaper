@@ -2,18 +2,22 @@
 
 An offline, OpenGL-accelerated, Media3 ExoPlayer video live wallpaper app redesigned for Pixel phones with **Material 3 Expressive** (Jetpack Compose) and **4-slot wallpapers** (Home/Lock × Light/Dark).
 
-> Fork of [maocide/UndeadWallpaper](https://github.com/maocide/UndeadWallpaper) (GPLv3), stripped of zombie theming and overhauled for modern Pixel devices (Android 15–17, `minSdk 35`, `compileSdk 37.1`).
+> Fork of [maocide/UndeadWallpaper](https://github.com/maocide/UndeadWallpaper) (GPLv3), reworked for modern Pixel devices (Android 15–17, `minSdk 35`, `compileSdk 37.1`).
 
-<div align="center">
-  <img src="assets/demo.webp" width="320" alt="Video Wallpaper Demo">
-</div>
+**▶ Watch the demo:** [assets/demo.mp4](assets/demo.mp4) — a full-resolution screen recording of the app in use.
 
-<p align="center">
-  <sub>Full-resolution recording: <a href="assets/demo.mp4">assets/demo.mp4</a></sub>
-</p>
+<!--
+GitHub only renders an inline video player for a
+https://github.com/user-attachments/assets/<uuid> URL (it strips <video>
+tags and ignores raw .mp4 embeds). To get an inline player, drag
+assets/demo.mp4 into the GitHub web editor (github.com) and replace the
+link above with the generated user-attachments URL.
+-->
 
 ## Highlights
 
+- **Works Out of the Box**
+  - Ships with built-in default Light and Dark wallpapers — *Rowing Past the Break — Day* (Light) and *Rowing Past the Break — Dawn* (Dark) — so a wallpaper plays immediately after install. Pick your own videos per slot, or clear a slot, at any time from the slot toggles and library picker.
 - **Pixel-Native Material 3 Expressive UI**
   - Built with Jetpack Compose (`compose-bom:2026.12.00`, `material3:1.5.0` stable), `MaterialExpressiveTheme`, `MotionScheme.expressive()`, and Pixel dynamic color (`dynamicLightColorScheme` / `dynamicDarkColorScheme`).
   - Uses your Pixel's system **Google Sans Flex** (`DeviceFontFamilyName("google-sans-flex")`) across all baseline and emphasized typography scales with zero bundled font bloat.

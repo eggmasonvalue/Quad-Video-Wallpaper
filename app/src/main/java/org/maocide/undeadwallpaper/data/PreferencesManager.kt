@@ -19,6 +19,8 @@ import org.maocide.undeadwallpaper.model.UiModeKind
 import org.maocide.undeadwallpaper.model.StatusBarColor
 import org.maocide.undeadwallpaper.model.VideoSettings
 import org.maocide.undeadwallpaper.model.WallpaperSlot
+import org.maocide.undeadwallpaper.event.WallpaperEvent
+import org.maocide.undeadwallpaper.event.WallpaperEventBus
 import org.maocide.undeadwallpaper.utils.FileLogger
 import java.io.File
 import kotlinx.serialization.Serializable
@@ -111,6 +113,49 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
 
         const val KEY_RAW_SCREEN_LONG_SIDE = "raw_screen_long_side"
         const val KEY_RAW_SCREEN_SHORT_SIDE = "raw_screen_short_side"
+
+        /** One-time gate for bundled default-video seeding (Phase 2). Dedicated key, never inferred from active/playlist state. */
+        const val KEY_DEFAULT_VIDEOS_SEEDED = "default_videos_seeded_v1"
+
+        /** Event classification for a persisted per-video settings change. */
+        data class VideoSettingsChangeEvents(
+            val emitVideoSettingsChanged: Boolean,
+            val emitThemeColorsChanged: Boolean
+        )
+
+        /**
+         * Splits a settings diff into the two bus events (upstream 4530381 adaptation):
+         * - grading (brightness/contrast/saturation) -> [VideoSettingsChangeEvents.emitVideoSettingsChanged]
+         *   plus a theme event when the changed video is the slot's anchor;
+         * - accent-only (`customAccentColor`) -> theme event only (accent never affects GL geometry);
+         * - backdrop (mode/color) -> [VideoSettingsChangeEvents.emitVideoSettingsChanged] only;
+         * - other visual transforms (scale/pan/zoom/rotation/flip) -> video-settings event only;
+         * - metadata-only -> no events.
+         */
+        internal fun classifyVideoSettingsChange(
+            previous: VideoSettings,
+            updated: VideoSettings,
+            isAnchorVideo: Boolean
+        ): VideoSettingsChangeEvents {
+            val gradingChanged = previous.brightness != updated.brightness ||
+                previous.contrast != updated.contrast ||
+                previous.saturation != updated.saturation
+            val accentChanged = previous.customAccentColor != updated.customAccentColor
+            val backdropChanged = previous.backdropMode != updated.backdropMode ||
+                previous.backdropColor != updated.backdropColor
+            val visualChanged = gradingChanged || backdropChanged ||
+                previous.scalingMode != updated.scalingMode ||
+                previous.positionX != updated.positionX ||
+                previous.positionY != updated.positionY ||
+                previous.zoom != updated.zoom ||
+                previous.rotation != updated.rotation ||
+                previous.flipHorizontal != updated.flipHorizontal ||
+                previous.flipVertical != updated.flipVertical
+            return VideoSettingsChangeEvents(
+                emitVideoSettingsChanged = visualChanged,
+                emitThemeColorsChanged = accentChanged || (gradingChanged && isAnchorVideo)
+            )
+        }
     }
 
     init {
@@ -486,6 +531,57 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
         updateVideoSettings(WallpaperSlot.HOME_LIGHT, fileName, updater)
     }
 
+    /**
+     * Persists [updated] for its own slot and emits the split events classified by
+     * [classifyVideoSettingsChange] (grading -> VideoSettingsChanged + anchor
+     * ThemeColorsChanged(slot); accent-only -> ThemeColorsChanged(slot) only;
+     * backdrop/other visuals -> VideoSettingsChanged). Events are emitted after
+     * the sealed write and outside [prefsLock]. The plain [updateVideoSettings]
+     * path above deliberately emits nothing (metadata sync callers rely on that).
+     */
+    fun updateAndPersistVideoSettings(updated: VideoSettings) {
+        val events: VideoSettingsChangeEvents
+        synchronized(prefsLock) {
+            if (!isUserUnlocked()) return
+            val snapshot = readSealedSnapshotLocked()
+            val currentList = snapshot.playlist.toMutableList()
+            val index = currentList.indexOfFirst {
+                it.slot == updated.slot && it.fileName == updated.fileName
+            }
+            val previous = if (index != -1) {
+                currentList[index]
+            } else {
+                VideoSettings(fileName = updated.fileName, slot = updated.slot)
+            }
+            if (index != -1) {
+                currentList[index] = updated
+            } else {
+                currentList.add(updated)
+            }
+            savePlaylistLocked(currentList)
+            val slotState = snapshot.blob.stateFor(updated.slot)
+            val anchorFileName = slotState.anchorVideoFileName ?: slotState.activeVideoFileName
+            events = classifyVideoSettingsChange(
+                previous = previous,
+                updated = updated,
+                isAnchorVideo = anchorFileName == updated.fileName
+            )
+        }
+        if (events.emitVideoSettingsChanged) {
+            WallpaperEventBus.emit(
+                WallpaperEvent.VideoSettingsChanged(updated.fileName, updated.slot)
+            )
+        }
+        if (events.emitThemeColorsChanged) {
+            WallpaperEventBus.emit(
+                WallpaperEvent.ThemeColorsChanged(
+                    slot = updated.slot,
+                    isAnchorVideo = isAnchorVideo(updated.slot, updated.fileName)
+                )
+            )
+        }
+    }
+
     // ---------------------------------------------------------------------------------------------
     // Per-slot state
     // ---------------------------------------------------------------------------------------------
@@ -562,6 +658,52 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
 
     fun getAnchorVideoUri(slot: WallpaperSlot): String? =
         getAnchorVideoFileName(slot)?.let { uriStringForFileName(it) }
+
+    /**
+     * Returns true if [fileName] is the currently pinned color anchor of [slot]
+     * (falling back to the slot's active video if no explicit anchor is stored).
+     * Slot-scoped adaptation of upstream `isAnchorVideo(fileName)`.
+     */
+    fun isAnchorVideo(slot: WallpaperSlot, fileName: String): Boolean {
+        if (fileName.isBlank()) return false
+        return getAnchorVideoFileName(slot) == fileName
+    }
+
+    /** Bridge: HOME_LIGHT anchor check for upstream-shaped callers. */
+    fun isAnchorVideo(fileName: String): Boolean =
+        isAnchorVideo(WallpaperSlot.HOME_LIGHT, fileName)
+
+    /**
+     * Resolves the authoritative [VideoSettings] color source for [slot] in a
+     * single pass (slot-scoped adaptation of upstream `resolveColorSourceSettings()`).
+     *
+     * Prefers the slot's anchor entry when it carries either a custom accent
+     * override or extracted video colors (accent-only anchors must not lose to
+     * the active video's extracted palette); otherwise falls back to the slot's
+     * active video. Entries from other slots are never consulted.
+     */
+    fun resolveColorSourceSettings(slot: WallpaperSlot): VideoSettings? {
+        if (!isUserUnlocked()) return null
+        val snapshot = synchronized(prefsLock) { readSealedSnapshotLocked() }
+        val slotPlaylist = snapshot.playlist.filter { it.slot == slot }
+        if (slotPlaylist.isEmpty()) return null
+        val state = snapshot.blob.stateFor(slot)
+        val anchorFileName = state.anchorVideoFileName ?: state.activeVideoFileName
+        val anchorSettings = anchorFileName?.let { name ->
+            slotPlaylist.firstOrNull { it.fileName == name }
+        }
+        if (anchorSettings != null &&
+            (anchorSettings.customAccentColor != null || anchorSettings.primaryColor != null)
+        ) {
+            return anchorSettings
+        }
+        val activeFileName = state.activeVideoFileName ?: return anchorSettings
+        return slotPlaylist.firstOrNull { it.fileName == activeFileName } ?: anchorSettings
+    }
+
+    /** Bridge: HOME_LIGHT color source for upstream-shaped callers. */
+    fun resolveColorSourceSettings(): VideoSettings? =
+        resolveColorSourceSettings(WallpaperSlot.HOME_LIGHT)
 
     /** Clears active + anchor video of [slot]; the slot's playback mode is preserved. */
     fun clearSlot(slot: WallpaperSlot) {
@@ -677,11 +819,20 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
     // Global preferences (unchanged)
     // ---------------------------------------------------------------------------------------------
 
+    /** True once bundled default videos have been seeded (see VideoFileManager). */
+    fun isDefaultVideosSeeded(): Boolean =
+        sharedPrefs.getBoolean(KEY_DEFAULT_VIDEOS_SEEDED, false)
+
+    fun setDefaultVideosSeeded(seeded: Boolean) {
+        sharedPrefs.edit { putBoolean(KEY_DEFAULT_VIDEOS_SEEDED, seeded) }
+    }
+
     fun saveStartTime(startTime: StartTime) {
         sharedPrefs.edit { putInt(KEY_START_TIME, startTime.ordinal) }
     }
 
     fun getStartTime(): StartTime {
+        // Legacy ordinal 2 (removed RANDOM) and any out-of-range value map to RESUME.
         val storedOrdinal = sharedPrefs.getInt(KEY_START_TIME, StartTime.RESUME.ordinal)
         return StartTime.entries.getOrElse(storedOrdinal) { StartTime.RESUME }
     }

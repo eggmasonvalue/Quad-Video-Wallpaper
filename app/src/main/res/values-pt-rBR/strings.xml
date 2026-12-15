@@ -10,10 +10,8 @@
     <string name="pick_video">Escolher Vídeo</string>
     <string name="playback_mode_setting">Modo de Reprodução</string>
     <string name="recent_files">Playlist</string>
-    <string name="playlist_instructions">Toque longo para reordenar. Deslize para a esquerda ou direita para remover.</string>
     <string name="playlist_instructions_empty">Nenhum vídeo neste slot ainda. Toque em Adicionar vídeo para escolher um.</string>
     <string name="wallpaper_description">Um wallpaper vivo que reproduz vídeos.</string>
-    <string name="activating_wallpaper_message">Ativando wallpaper…</string>
     <string name="select_video_first_message">Por favor, escolha um vídeo primeiro</string>
 
     <!-- SharedPreferences Keys. These are not meant for translation. -->
@@ -31,26 +29,17 @@
     <string name="scaling_mode_fit">Ajustar</string>
     <string name="scaling_mode_fill">Preencher</string>
     <string name="scaling_mode_stretch">Esticar</string>
-    <string name="advanced">Avançado</string>
     <string name="horizontal_position">Posição Horizontal</string>
     <string name="vertical_position">Posição Vertical</string>
     <string name="zoom">Zoom</string>
     <string name="brightness">Brilho</string>
     <string name="contrast">Contraste</string>
     <string name="saturation">Saturação</string>
-    <string name="reset">Redefinir</string>
-    <string name="reset_all">Redefinir tudo</string>
     <string name="rotation">Rotação</string>
 
     <!-- Error and Warning Messages -->
-    <string name="error_permission_failed">Falha ao obter permissão para o arquivo selecionado.</string>
-    <string name="warning_4k_video">Aviso: vídeos 4K podem travar ou causar atrasos em alguns dispositivos.</string>
-    <string name="error_copy_failed">Falha ao copiar o arquivo de vídeo.</string>
     <string name="error_cannot_play_video">Não é possível reproduzir este arquivo de vídeo.</string>
-    <string name="error_file_picker_not_available">O seletor de arquivos não está disponível no sistema!</string>
-    <string name="error_could_not_read_video_duration">Não foi possível ler a duração do vídeo.</string>
-    <string name="warning_random_start_time_delay">O modo aleatório pode causar atrasos devido à busca no vídeo</string>
-    <string name="error_video_too_large">Vídeo muito grande! A resolução máxima suportada é 4K (UHD).</string>
+    <string name="error_unsupported_hardware_format">Este formato de vídeo não é compatível com o decodificador de hardware deste dispositivo.</string>
     <string name="error_open_settings_failed">Falha ao abrir as configurações</string>
     <string name="error_no_browser">Não foi possível abrir o navegador</string>
     <string name="error_device_not_supported">O seu dispositivo não suporta papéis de parede animados.</string>
@@ -73,12 +62,12 @@
     <string name="start_time_label">Ao Visível</string>
     <string name="start_time_resume">Continuar</string>
     <string name="start_time_restart">Reiniciar</string>
-    <string name="start_time_random">Aleatório</string>
 
     <string name="breadcrumb_zoom">Zoom</string>
     <string name="breadcrumb_pan">Pan</string>
     <string name="breadcrumb_rotation">Rotação</string>
     <string name="breadcrumb_colors">Cor</string>
+    <string name="breadcrumb_backdrop">Fundo</string>
     <string name="breadcrumb_more">+%1$d mais</string>
 
     <string name="remove_file_title">Remover Vídeo</string>
@@ -90,10 +79,6 @@
     <string name="battery_warning_title">Permitir Desempenho em Segundo Plano</string>
     <string name="battery_warning_desc">Permita que o Papel de parede em vídeo seja executado em segundo plano para evitar que o sistema o encerre.</string>
     <string name="battery_warning_btn">Corrigir</string>
-    <string name="battery_instruction_step_1">1. Toque em Uso de Bateria do App</string>
-    <string name="battery_instruction_step_2">2. Toque em Permitir Uso em Segundo Plano</string>
-    <string name="battery_instruction_step_3">3. Permita e Selecione Sem Restrições</string>
-    <string name="battery_warning_go_to_settings">Ir para Configurações</string>
 
     <!-- Debug Logger -->
     <string name="log_enabled_toast">Registro em arquivo local habilitado</string>
@@ -103,21 +88,17 @@
     <string name="share_log_confirm">Compartilhar</string>
     <string name="share_log_cancel">Cancelar</string>
     <string name="share_log_intent_title">Compartilhar Registro de Depuração</string>
-    <string name="log_empty_toast">Arquivo de registro não encontrado ou vazio</string>
     <string name="log_cleared_toast">Arquivo de registro limpo</string>
 
     <!-- Parallax -->
     <string name="parallax_card_title">Parallax</string>
-    <string name="parallax_toggle_label">Parallax na Tela Inicial</string>
     <string name="parallax_description">Faz o vídeo se mover ao deslizar as páginas. Aproxime ligeiramente o vídeo para esconder as bordas pretas. Nota: Pode não ser compatível com todos os launchers personalizados.</string>
     <string name="parallax_strength_label">Intensidade do Parallax</string>
-    <string name="parallax_position_hint">Paralaxe ativado: deslizar na tela inicial desloca a posição em relação a esta prévia.</string>
 
 
     <string name="mirror_video">Espelhar Vídeo</string>
     <string name="flip_horizontal">Horizontal</string>
     <string name="flip_vertical">Vertical</string>
     <string name="error_file_too_large">O vídeo selecionado excede o limite de 500 MB.</string>
-    <string name="warning_status_bar_oem">Pode não ser suportado por todos os launchers.</string>
 
 </resources>

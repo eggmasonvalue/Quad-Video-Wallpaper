@@ -1,69 +1,84 @@
-# Contributing to UndeadWallpaper 🧟‍♂️
+# Contributing to Video Wallpaper
 
-UndeadWallpaper is developed and maintained as an independent open-source project.
+Video Wallpaper is an open-source, offline video live wallpaper app for
+Pixel-class Android devices — Jetpack Compose with Material 3
+Expressive, Media3 ExoPlayer, and an OpenGL ES rendering pipeline.
+This repository (`eggmasonvalue/Quad-Video-Wallpaper`) is a fork of
+[maocide/UndeadWallpaper](https://github.com/maocide/UndeadWallpaper),
+distributed under the GNU General Public License v3.0 (see `LICENSE`).
 
-The engine was forged with an uncompromising focus: **zero-bloat, battery-friendly, hardware-accelerated video rendering with 0% telemetry.** To preserve architectural integrity, ensure battery longevity, and prevent dependency bloat, development follows a strict set of principles.
+## Requirements
 
----
+- **Android 15 or newer** — `minSdk 35`. Active development targets the
+  current release only; there are no legacy backports.
+- **JDK 21** and the Android SDK platform matching `compileSdk` in
+  `app/build.gradle.kts`.
+- Kotlin and Jetpack Compose (Material 3 Expressive). Keep new UI in
+  Compose; do not add View-system screens, layouts, or dependencies
+  without discussing them in an issue first.
 
-## The Three Pillars of Survival
+Build and test locally:
 
-Every change, proposal, or contribution must strictly adhere to these three rules:
+```bash
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
 
-### 1. The UNIX Philosophy (Scope is Sacred)
-UndeadWallpaper does one thing, and it does it well: it renders video seamlessly on the Android home screen.
-* **We are not a file manager.**
-* **We are not a gallery app.**
-* **We do not download content from the web.**  
-If a feature falls outside the core scope of managing and rendering live wallpapers, it belongs in another application.
+Releases are published as signed APKs on **GitHub Releases** from this
+repository. Build from source if you prefer not to use a release
+binary; third-party repacks with different signatures are unsupported.
 
-### 2. Performance & Battery Life are King
-This engine runs as an ongoing background service. Even micro-inefficiencies compound over 24 hours and drain battery.
-* Any code introducing memory leaks, thread starvation, unnecessary wakelocks, or decoding hitches will not be merged.
-* Features must be engineered for long-term stability, not quick screenshots.
+## Principles
 
-### 3. UI/UX Adherence (The "Two-Tap" Rule)
-The core interaction flow is sacred: **Pick a video, hit the button, done.**
-* The primary dashboard remains clean and uncluttered.
-* Advanced transformation knobs (zoom, pan, rotation, brightness) belong exclusively in the Video Settings Sheet, out of the way of everyday users.
+Every change should keep these properties:
 
----
+1. **Stay in scope.** The app does one thing: it plays videos you
+   already have on your phone as home/lock screen wallpapers, in four
+   slots (Home/Lock × Light/Dark). It is not a file manager, gallery,
+   or downloader, and it must stay completely offline — no network
+   features, analytics, telemetry, or ads, ever.
+2. **Performance and battery first.** This runs as a continuous
+   background service, so small inefficiencies compound. Avoid memory
+   leaks, thread starvation, unnecessary wake locks, and anything that
+   forces software video decoding. Use the hardware decoder path.
+3. **Simple core flow.** Pick a video, choose a slot, set the
+   wallpaper — done in a couple of taps. Advanced controls (zoom, pan,
+   rotation, flip, colour) belong in the per-video settings sheet, out
+   of the way of everyday use.
 
-## The AI Policy (Human Accountability)
+A note on names: the app label is “Video Wallpaper”, but the existing
+package/application identity is intentionally unchanged so installs
+upgrade in place. Please do not rename the package, applicationId, or
+persisted storage keys as part of unrelated work.
 
-AI tools are part of the modern developer workflow—just like compilers, profilers, and documentation. We embrace modern tooling when paired with a human brain.
+## AI-assisted contributions
 
-However, **you are strictly responsible for every line of code you submit:**
-* Blind copy-pasting, automated agent dumps, and unvetted AI outputs will be closed immediately.
-* If you propose a change, you must be able to explain the underlying systems mechanics, how it affects memory allocation, and how it respects the Three Pillars.
-* AI-generated architectural essays or speculative feature-bloat wishlists without working prototypes will be closed without engagement.
+AI tools are welcome as part of the workflow, paired with human
+judgement. You are responsible for every line you submit:
 
----
+- Do not submit unreviewed, automatically generated dumps. Be able to
+  explain what your change does, how it affects memory and battery,
+  and how it fits the principles above.
+- Speculative feature proposals without a working prototype will be
+  closed without engagement.
 
-## The Power of GPLv3 (Copyleft Freedom)
+## Licensing
 
-UndeadWallpaper is licensed under the **GNU General Public License v3.0**.
+The project is licensed under the **GNU GPL v3.0**. Contributions are
+accepted under the same license. If you fork the code, derivative
+distributions must remain open source under the GPLv3 with matching
+source code. Upstream attribution must be preserved — see `README.md`
+and `LICENSE`.
 
-If you need capabilities outside our core scope:
-* **Fork the code:** You have the absolute legal right under the GPLv3 to fork this repository, experiment, and deploy your own variations.
-* **Maintain your fork:** You take full responsibility for your fork's architecture, battery impact, and ongoing maintenance.
-* **Respect the Copyleft:** Any derivative distribution must remain open source under the GPLv3, with complete matching source code provided.
+## Submitting changes
 
----
-
-## Deprecation & Binary Integrity
-
-* **Latest Architecture Only:** Active development, issue tracking, and maintenance apply strictly to the latest release (`v1.4.7+`) targeting Android 12+ (`API 31+`).
-* **Zero Legacy Backports:** Builds prior to the current release are permanently deprecated. Historical binaries are not maintained, supported, or mirrored.
-* **Untrusted Repacks:** Official builds are distributed strictly through **Google Play** (or compiled directly from this source repository). Third-party mirrors, automated APK scrapers, or modified repacks with altered signatures are untrusted and unsupported.
-
----
-
-## Submitting Changes
-
-1. **Discuss First:** Before writing code, open an issue to discuss your proposal and ensure it aligns with the engine's architectural goals.
-2. **Keep it Atomic:** One pull request = one specific fix or enhancement. Do not bundle UI refactors with engine modifications.
-3. **Verify on Hardware:** Test your changes on physical Android hardware across different refresh rates and OS versions.
-
-
-Keep the code clean, and let's keep this thing alive or undead.
+1. **Discuss first.** Open an issue before writing code for anything
+   beyond a small fix, and check the change fits the principles above.
+2. **Keep it atomic.** One pull request = one specific fix or
+   enhancement. Do not bundle UI refactors with engine changes.
+3. **Verify on hardware.** Test on a physical Android 15+ device, not
+   only an emulator, and note the device and refresh rate you tested
+   with in the pull request.
+4. **Do not stage secrets.** Keystores, signing passwords, and
+   `local.properties` are git-ignored for a reason — keep them out of
+   commits and pull requests.

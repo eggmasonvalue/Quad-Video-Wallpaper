@@ -6,6 +6,9 @@ import org.maocide.undeadwallpaper.event.WallpaperEventBus
 
 import android.content.Context
 import android.graphics.Bitmap
+import org.maocide.undeadwallpaper.R
+import org.maocide.undeadwallpaper.model.WallpaperSlot
+import org.maocide.undeadwallpaper.utils.BlurHelper
 import org.maocide.undeadwallpaper.utils.MediaAnalyzer
 import android.media.ThumbnailUtils
 import android.net.Uri
@@ -45,6 +48,7 @@ class VideoFileManager(
         data class Success(val file: File, val originalName: String) : CopyResult()
         object SizeLimitExceeded : CopyResult()
         object DimensionsExceeded : CopyResult()
+        object UnsupportedHardwareFormat : CopyResult()
         object CorruptFile : CopyResult()
         object StaticImageRejected : CopyResult()
         object Error : CopyResult()
@@ -59,7 +63,8 @@ class VideoFileManager(
      * It uses a random UUID for the physical filename, and returns the original display name.
      *
      * @param fileUri The URI of the file to be copied.
-     * @return A CopyResult indicating Success, Error, SizeLimitExceeded, DimensionsExceeded, CorruptFile, or StaticImageRejected.
+     * @return A CopyResult indicating Success, Error, SizeLimitExceeded, DimensionsExceeded,
+     *         UnsupportedHardwareFormat, CorruptFile, or StaticImageRejected.
      */
     suspend fun createFileFromContentUri(fileUri: Uri): CopyResult {
         val validationFailure = preFlightValidate(fileUri)
@@ -177,6 +182,11 @@ class VideoFileManager(
                 CopyResult.DimensionsExceeded
             }
 
+            is MediaAnalyzer.VideoValidationResult.UnsupportedHardwareFormat -> {
+                FileLogger.w(tag, "Upfront hardware decoder capability check failed.")
+                CopyResult.UnsupportedHardwareFormat
+            }
+
             is MediaAnalyzer.VideoValidationResult.NotAVideo -> {
                 FileLogger.w(tag, "Upfront media validation failed: not a playable video.")
                 CopyResult.StaticImageRejected
@@ -283,9 +293,21 @@ class VideoFileManager(
     suspend fun performStartupMaintenance(): Unit = fileOpsMutex.withLock {
         withContext(Dispatchers.IO) {
             val videosDir = getAppSpecificAlbumStorageDir(context, videosDirectoryName)
-            var physicalFiles = videosDir.listFiles() ?: return@withContext
             val preferencesManager = PreferencesManager(context, prefsName)
 
+            // 0. Default Light/Dark video seeding (fresh-install only, before migration/GC
+            // so seeded entries carry expectedFileSize and are never renamed or reaped).
+            val seeded = seedDefaultVideosIfNeeded(preferencesManager)
+            if (seeded) {
+                // Notify any already-created wallpaper engines immediately; the
+                // migration/GC notify below cannot see the seed (rawSettings is
+                // snapshotted after seeding).
+                WallpaperEventBus.emit(WallpaperEvent.SlotVideoChanged(WallpaperSlot.HOME_LIGHT))
+                WallpaperEventBus.emit(WallpaperEvent.SlotVideoChanged(WallpaperSlot.HOME_DARK))
+                WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered(WallpaperSlot.HOME_LIGHT))
+                WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered(WallpaperSlot.HOME_DARK))
+            }
+            var physicalFiles = videosDir.listFiles() ?: emptyArray()
             val rawSettings = preferencesManager.getPlaylistSettings()
 
             // 1. Data Migration
@@ -312,6 +334,127 @@ class VideoFileManager(
                 WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered())
             }
         }
+    }
+
+    private data class BundledDefaultVideo(
+        val resourceId: Int,
+        val fileName: String,
+        val displayName: String,
+        val slot: WallpaperSlot
+    )
+
+    /**
+     * Copies the bundled Light/Dark default videos into app storage on fresh installs only.
+     *
+     * Gate: [PreferencesManager.isDefaultVideosSeeded] must be false AND there must be no
+     * existing playlist entries and no active/anchor slot state — so existing users are
+     * never clobbered and a cleared slot is never resurrected after Clear. Existing-user
+     * detections mark the seeded flag (upgrade users must never resurrect defaults after
+     * emptying their library); only an unavailable external files dir leaves it unset to
+     * retry next launch.
+     *
+     * Atomicity: both resources are copied to `<fileName>.tmp`, verified non-empty, and
+     * renamed into place BEFORE any preferences are written. A failure/kill during the
+     * copy phase therefore leaves no persisted half-seed and no truncated file at the
+     * final path (leftover `.tmp` files are deleted in `catch` and on retry).
+     *
+     * Bundled defaults intentionally bypass [preFlightValidate] and therefore the
+     * MediaAnalyzer hardware-codec import gate: they are first-party assets and must
+     * never be rejected by a device-capability check on a low-end decoder.
+     *
+     * @return true if seeding ran (and the seeded flag was set).
+     */
+    private suspend fun seedDefaultVideosIfNeeded(preferencesManager: PreferencesManager): Boolean {
+        if (preferencesManager.isDefaultVideosSeeded()) return false
+        if (context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) == null) {
+            FileLogger.w(tag, "Default video seeding skipped: external files dir unavailable; will retry next launch.")
+            return false
+        }
+        if (preferencesManager.getPlaylistSettings().isNotEmpty()) {
+            // Existing (pre-seeding) user: mark seeded so emptying the library
+            // later can never resurrect the defaults on a subsequent cold start.
+            preferencesManager.setDefaultVideosSeeded(true)
+            return false
+        }
+        val hasActiveSlot = preferencesManager.getAllSlotStates().values.any {
+            it.activeVideoFileName != null || it.anchorVideoFileName != null
+        }
+        if (hasActiveSlot) {
+            preferencesManager.setDefaultVideosSeeded(true)
+            return false
+        }
+
+        val videosDir = getAppSpecificAlbumStorageDir(context, videosDirectoryName)
+        val defaults = listOf(
+            BundledDefaultVideo(
+                resourceId = R.raw.rowing_past_the_break_day_pixel10,
+                fileName = "rowing_past_the_break_day_pixel10.mp4",
+                displayName = "Rowing Past the Break (Day)",
+                slot = WallpaperSlot.HOME_LIGHT
+            ),
+            BundledDefaultVideo(
+                resourceId = R.raw.rowing_past_the_break_dawn_pixel10,
+                fileName = "rowing_past_the_break_dawn_pixel10.mp4",
+                displayName = "Rowing Past the Break (Dawn)",
+                slot = WallpaperSlot.HOME_DARK
+            )
+        )
+
+        // Phase A: copy BOTH defaults to temp files and atomically rename into place.
+        // No preferences are written yet, so a failure here cannot half-seed.
+        val copied = mutableListOf<Pair<BundledDefaultVideo, Long>>()
+        try {
+            for (spec in defaults) {
+                val destFile = File(videosDir, spec.fileName)
+                val tmpFile = File(videosDir, "${spec.fileName}.tmp")
+                if (tmpFile.exists()) tmpFile.delete()
+                try {
+                    context.resources.openRawResource(spec.resourceId).use { inputStream ->
+                        copyStreamToFile(inputStream, tmpFile)
+                    }
+                    check(tmpFile.exists() && tmpFile.length() > 0L) {
+                        "Default video seeding failed: ${spec.fileName} missing/empty after copy."
+                    }
+                    if (destFile.exists()) destFile.delete()
+                    check(tmpFile.renameTo(destFile)) {
+                        "Default video seeding failed: could not atomically place ${spec.fileName}."
+                    }
+                    check(destFile.length() > 0L) {
+                        "Default video seeding failed: ${spec.fileName} empty after rename."
+                    }
+                    copied += spec to destFile.length()
+                } catch (e: Exception) {
+                    tmpFile.delete()
+                    throw e
+                }
+            }
+            // Phase B: both files are complete on disk — only now persist preferences.
+            for ((spec, copiedSize) in copied) {
+                preferencesManager.updateVideoSettings(spec.slot, spec.fileName) { current ->
+                    current.copy(
+                        displayName = spec.displayName,
+                        expectedFileSize = copiedSize
+                    )
+                }
+                val uriString = Uri.fromFile(File(videosDir, spec.fileName)).toString()
+                preferencesManager.saveActiveVideoUri(spec.slot, uriString)
+                preferencesManager.saveAnchorVideoUri(spec.slot, uriString)
+            }
+        } catch (e: CancellationException) {
+            for (spec in defaults) {
+                File(videosDir, "${spec.fileName}.tmp").delete()
+            }
+            throw e
+        } catch (e: Exception) {
+            for (spec in defaults) {
+                File(videosDir, "${spec.fileName}.tmp").delete()
+            }
+            FileLogger.e(tag, "Default video seeding failed; will retry next launch.", e)
+            return false
+        }
+        preferencesManager.setDefaultVideosSeeded(true)
+        FileLogger.i(tag, "Seeded bundled default Light/Dark videos.")
+        return true
     }
 
     /**
@@ -429,11 +572,12 @@ class VideoFileManager(
         persistedFileNames.retainAll(physicalFileNames)
         persistedSettings.retainAll { it.fileName in physicalFileNames }
 
-        // Security / Garbage Collection: Prune orphaned cached thumbnails
+        // Garbage Collection: Prune orphaned cached thumbnails and ambient backdrops
         try {
-            val thumbnailsDir = getAppSpecificAlbumStorageDir(context, "thumbnails")
+            val thumbnailsDir = getAppSpecificAlbumStorageDir(context, THUMBNAILS_DIR)
             val physicalThumbnailFiles = thumbnailsDir.listFiles() ?: emptyArray()
-            val expectedThumbnailNames = cleanPhysicalFiles.map { "${it.nameWithoutExtension}.jpg" }.toSet()
+            val expectedThumbnailNames =
+                cleanPhysicalFiles.map { "${it.nameWithoutExtension}$THUMBNAIL_EXTENSION" }.toSet()
             val deadline = System.currentTimeMillis() + THUMBNAIL_GC_TIME_BUDGET_MS
             var prunedCount = 0
 
@@ -455,6 +599,27 @@ class VideoFileManager(
                     }
                 }
             }
+
+            // Ambient backdrops are per-physical-file (shared across slots): expected iff
+            // the physical video survives GC. Same grace period and prune budget as thumbnails.
+            val ambientDir = getAppSpecificAlbumStorageDir(context, AMBIENT_DIR)
+            val physicalAmbientFiles = ambientDir.listFiles() ?: emptyArray()
+            val expectedAmbientNames = cleanPhysicalFiles.map { "${it.nameWithoutExtension}$AMBIENT_EXTENSION" }.toSet()
+            for (ambient in physicalAmbientFiles) {
+                if (prunedCount >= MAX_THUMBNAIL_PRUNES_PER_PASS || System.currentTimeMillis() >= deadline) {
+                    break
+                }
+                val ambientAgeMs = now - ambient.lastModified()
+                if (ambient.lastModified() > 0L && ambientAgeMs < ORPHAN_GRACE_PERIOD_MS) {
+                    continue
+                }
+                if (ambient.isFile && !ambient.name.startsWith(".") && ambient.name !in expectedAmbientNames) {
+                    if (ambient.delete()) {
+                        prunedCount++
+                        FileLogger.w(tag, "Deleting orphaned ambient backdrop: ${ambient.name}")
+                    }
+                }
+            }
         } catch (e: Exception) {
             FileLogger.e(tag, "Failed to garbage collect thumbnails", e)
         }
@@ -464,6 +629,10 @@ class VideoFileManager(
 
     companion object {
         private val fileOpsMutex = Mutex()
+        private const val THUMBNAILS_DIR = "thumbnails"
+        private const val AMBIENT_DIR = "ambient"
+        private const val THUMBNAIL_EXTENSION = ".jpg"
+        private const val AMBIENT_EXTENSION = ".ambient.jpg"
         private const val ORPHAN_GRACE_PERIOD_MS = 60_000L
         private const val MAX_THUMBNAIL_PRUNES_PER_PASS = 50
         private const val THUMBNAIL_GC_TIME_BUDGET_MS = 15L
@@ -533,7 +702,9 @@ class VideoFileManager(
                             kotlinx.coroutines.currentCoroutineContext()
                                 .ensureActive() // Allow cancellation before heavy processing
 
-                            val currentSettings = preferencesManager.getVideoSettings(fileName)
+                            // Reuse the per-slot VideoSettings snapshot for this entry;
+                            // avoids a (slot-blind) prefs bridge lookup per file.
+                            val currentSettings = setting
                             val thumbnail = if (currentSettings.primaryColor == null) {
                                 // Only decode/generate upfront if WallpaperColors haven't been extracted yet
                                 val generated = getOrGenerateThumbnail(file)
@@ -658,8 +829,7 @@ class VideoFileManager(
     fun getOrLoadThumbnailCached(videoFile: File, reqWidth: Int = 128, reqHeight: Int = 128): Bitmap? {
         getCachedThumbnail(videoFile.name)?.let { return it }
 
-        val thumbnailsDir = getAppSpecificAlbumStorageDir(context, "thumbnails")
-        val thumbnailFile = File(thumbnailsDir, "${videoFile.nameWithoutExtension}.jpg")
+        val thumbnailFile = getThumbnailFile(videoFile)
 
         if (thumbnailFile.exists()) {
             val boundsOptions = android.graphics.BitmapFactory.Options().apply {
@@ -693,8 +863,7 @@ class VideoFileManager(
      * Downsamples legacy cached files if they exceed thumbnail bounds.
      */
     fun getOrGenerateThumbnail(videoFile: File): Bitmap? {
-        val thumbnailsDir = getAppSpecificAlbumStorageDir(context, "thumbnails")
-        val thumbnailFile = File(thumbnailsDir, "${videoFile.nameWithoutExtension}.jpg")
+        val thumbnailFile = getThumbnailFile(videoFile)
 
         if (thumbnailFile.exists()) {
             val boundsOptions = android.graphics.BitmapFactory.Options().apply {
@@ -723,6 +892,90 @@ class VideoFileManager(
     }
 
     /**
+     * Resolves a video filename directly inside the app-managed videos directory.
+     */
+    fun getVideoFile(fileName: String): File {
+        return File(getAppSpecificAlbumStorageDir(context, videosDirectoryName), fileName)
+    }
+
+    private fun getThumbnailFile(videoFile: File): File {
+        val thumbnailsDir = getAppSpecificAlbumStorageDir(context, THUMBNAILS_DIR)
+        return File(thumbnailsDir, "${videoFile.nameWithoutExtension}$THUMBNAIL_EXTENSION")
+    }
+
+    private fun getAmbientFile(videoFile: File): File {
+        val ambientDir = getAppSpecificAlbumStorageDir(context, AMBIENT_DIR)
+        return File(ambientDir, "${videoFile.nameWithoutExtension}$AMBIENT_EXTENSION")
+    }
+
+    /**
+     * Resolves a persisted media [Uri] into a physical local [File] inside app-managed storage.
+     * Supports both `file://` URIs and fallback filename lookups in the videos directory.
+     */
+    fun resolveLocalVideoFile(uri: Uri): File? {
+        if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+            return File(uri.path!!)
+        }
+        val fileName = uri.lastPathSegment
+        if (fileName.isNullOrBlank()) return null
+        return getVideoFile(fileName)
+    }
+
+    /**
+     * Gets or generates the cached ambient blurred backdrop for a local video [Uri].
+     * Returns null safely for non-file resources or missing files.
+     */
+    fun getOrGenerateAmbientBackdrop(uri: Uri): Bitmap? {
+        val videoFile = resolveLocalVideoFile(uri) ?: return null
+        if (!videoFile.exists()) return null
+        return getOrGenerateAmbientBackdrop(videoFile)
+    }
+
+    /** Gets or generates the cached ambient blurred backdrop for a local video URI string. */
+    fun getOrGenerateAmbientBackdrop(uriString: String): Bitmap? {
+        if (uriString.isBlank()) return null
+        return getOrGenerateAmbientBackdrop(Uri.parse(uriString))
+    }
+
+    /**
+     * Gets a cached ambient blurred backdrop (~96x96 RGB_565) from disk, or generates and
+     * caches one Just-In-Time from the video's thumbnail if missing. The cache file is
+     * per-physical-file (`<name>.ambient.jpg`), shared across slots referencing that file.
+     */
+    fun getOrGenerateAmbientBackdrop(videoFile: File): Bitmap? {
+        val ambientFile = getAmbientFile(videoFile)
+
+        if (ambientFile.exists() && ambientFile.length() > 0L) {
+            val decodeOptions = android.graphics.BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val cached = android.graphics.BitmapFactory.decodeFile(ambientFile.absolutePath, decodeOptions)
+            if (cached != null) {
+                return cached
+            }
+        }
+
+        if (!videoFile.exists()) return null
+
+        val baseThumb = getOrGenerateThumbnail(videoFile) ?: return null
+        val ambientBitmap = BlurHelper.generateAmbientBitmap(baseThumb)
+        if (baseThumb !== ambientBitmap && !baseThumb.isRecycled) {
+            baseThumb.recycle()
+        }
+
+        if (ambientBitmap != null) {
+            try {
+                java.io.FileOutputStream(ambientFile).use { out ->
+                    ambientBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out)
+                }
+            } catch (e: Exception) {
+                FileLogger.e(tag, "Failed to cache ambient backdrop", e)
+            }
+        }
+        return ambientBitmap
+    }
+
+    /**
      * Deletes a video file and its thumbnail only when no slot references it
      * any more (playlist entry, active video or anchor video in any slot).
      * The same physical file may serve several slots; it survives until the
@@ -745,18 +998,23 @@ class VideoFileManager(
     }
 
     /**
-     * Deletes a video file along with its cached thumbnail from disk (forced;
-     * prefer [deleteVideoAndThumbnailIfUnreferenced] for per-slot removal).
+     * Deletes a video file along with its cached thumbnail and ambient backdrop from disk
+     * (forced; prefer [deleteVideoAndThumbnailIfUnreferenced] for per-slot removal —
+     * the ambient file is per-physical-file and shared across slots, so it may only be
+     * deleted once the physical video itself goes).
      *
      * @param videoFile The video file to be deleted.
      * @return True if the physical video file was deleted, false otherwise.
      */
     fun deleteVideoAndThumbnail(videoFile: File): Boolean {
         evictCachedThumbnail(videoFile.name)
-        val thumbnailsDir = getAppSpecificAlbumStorageDir(context, "thumbnails")
-        val thumbnailFile = File(thumbnailsDir, "${videoFile.nameWithoutExtension}.jpg")
+        val thumbnailFile = getThumbnailFile(videoFile)
         if (thumbnailFile.exists()) {
             thumbnailFile.delete()
+        }
+        val ambientFile = getAmbientFile(videoFile)
+        if (ambientFile.exists()) {
+            ambientFile.delete()
         }
         return if (videoFile.exists()) videoFile.delete() else false
     }
