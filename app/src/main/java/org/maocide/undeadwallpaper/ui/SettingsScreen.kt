@@ -392,7 +392,7 @@ private fun HeroSection(
             LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
-        // Primary expressive target toggle (Home / Lock) — Medium height for clear hierarchy.
+        // Expressive target toggle (Home / Lock).
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -401,14 +401,14 @@ private fun HeroSection(
             ToggleButton(
                 checked = state.selectedSlot.target == SlotTarget.HOME,
                 onCheckedChange = { if (it) onSelectTarget(SlotTarget.HOME) },
-                buttonSize = ToggleButtonSize.Medium,
+                buttonSize = ToggleButtonSize.Small,
                 icon = { Icon(imageVector = Icons.Filled.Home, contentDescription = null) },
                 modifier = Modifier.weight(1f)
             ) { Text(stringResource(R.string.slot_home), maxLines = 1, softWrap = false) }
             ToggleButton(
                 checked = state.selectedSlot.target == SlotTarget.LOCK,
                 onCheckedChange = { if (it) onSelectTarget(SlotTarget.LOCK) },
-                buttonSize = ToggleButtonSize.Medium,
+                buttonSize = ToggleButtonSize.Small,
                 icon = { Icon(imageVector = Icons.Filled.Lock, contentDescription = null) },
                 modifier = Modifier.weight(1f)
             ) { Text(stringResource(R.string.slot_lock), maxLines = 1, softWrap = false) }
@@ -422,14 +422,10 @@ private fun HeroSection(
             onUseFromLibrary = onUseFromLibrary
         )
 
-        // Light / Dark appearance toggle below the frame (never clipped,
-        // never covering the playing video).
+        // Light / Dark appearance toggle below the frame (same width & size as Home / Lock).
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .widthIn(min = 220.dp, max = 340.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ToggleButton(
@@ -440,11 +436,11 @@ private fun HeroSection(
                     Icon(
                         imageVector = Icons.Filled.LightMode,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 },
                 modifier = Modifier.weight(1f)
-            ) { Text(stringResource(R.string.slot_light), maxLines = 1) }
+            ) { Text(stringResource(R.string.slot_light), maxLines = 1, softWrap = false) }
             ToggleButton(
                 checked = state.selectedSlot.mode == UiModeKind.DARK,
                 onCheckedChange = { if (it) onSelectMode(UiModeKind.DARK) },
@@ -453,11 +449,11 @@ private fun HeroSection(
                     Icon(
                         imageVector = Icons.Filled.DarkMode,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 },
                 modifier = Modifier.weight(1f)
-            ) { Text(stringResource(R.string.slot_dark), maxLines = 1) }
+            ) { Text(stringResource(R.string.slot_dark), maxLines = 1, softWrap = false) }
         }
 
         if (previewUri != null) {
