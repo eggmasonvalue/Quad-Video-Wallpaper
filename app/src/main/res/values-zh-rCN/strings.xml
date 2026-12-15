@@ -1,30 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Undead Wallpaper</string>
+    <string name="app_name">视频壁纸</string>
     <string name="action_settings">关于</string>
     <string name="action_battery_optimization">电池优化</string>
     <string name="action_faq">帮助 / 常见问题</string>
-
-    <string name="first_fragment_label">亡灵壁纸</string>
-    <string name="second_fragment_label">关于</string>
-    <string name="previous">返回</string>
 
     <string name="pick_video">选择视频</string>
     <string name="playback_mode_setting">播放模式</string>
     <string name="recent_files">播放列表</string>
     <string name="playlist_instructions">长按以重新排序。向左或向右滑动以移除。</string>
-    <string name="playlist_instructions_empty">墓穴为空。点击以添加视频。</string>
-    <string name="error_cannot_remove_last_video">无法移除播放列表中的最后一个视频。</string>
+    <string name="playlist_instructions_empty">此槽位尚无视频。点击添加视频进行选择。</string>
     <string name="wallpaper_description">播放视频的动态壁纸。</string>
     <string name="activating_wallpaper_message">正在激活壁纸…</string>
     <string name="select_video_first_message">请先选择一个视频</string>
-
-    <string name="profile_image_content_description">开发者头像</string>
-    <string name="github_profile_text"><a href="https://github.com/maocide/">GitHub: maocide</a></string>
-    <string name="license_text"><a href="https://www.gnu.org/licenses/gpl-3.0.en.html">许可证: GNU GPL v3.0</a></string>
-
-    <string name="about_header_story">名称背后的故事</string>
-    <string name="about_story_content">这不仅仅是一个关于<b>动态</b>壁纸的双关语。<b>UndeadWallpaper（亡灵壁纸）</b>这个名字带有个人色彩。在经历了漫长的被迫停止编程之后，这个项目是复苏的第一个迹象——那是被埋藏的激情重新浮出水面的时刻。这个应用不仅仅是<b>动态的</b>；它象征着一个开发者死而复生。它是<b>亡灵（undead）</b>，因为有些东西就是太固执，不愿死去。</string>
     <string name="about_header_features">它的功能</string>
     <string name="about_feature_loops">• 丝滑循环：将您手机上的任何视频变成无缝、无卡顿的动态壁纸。</string>
     <string name="about_feature_freedom">• 完全自由：无广告，无应用内购买，无任何废话。永远免费。</string>
@@ -63,16 +51,9 @@
 
     <string name="status_bar_icons_label">状态栏图标</string>
     <string name="status_bar_auto">自动</string>
-    <string name="status_bar_white_icons">白色</string>
-    <string name="status_bar_black_icons">黑色</string>
-
-    <string name="custom_settings_header">自定义设置</string>
-    <string name="importing_video">正在侵蚀新文件</string>
-    <string name="preparing_assets">正在唤醒亡灵</string>
+    <string name="importing_video">正在导入视频…</string>
     <string name="positioning_header">定位</string>
     <string name="color_header">色彩</string>
-    <string name="general_header">常规</string>
-    <string name="global_settings_header">全局设置</string>
     <string name="debug_options_header">调试选项</string>
     <string name="debug_logging_description">启用本地文件记录以捕获严重崩溃。除非遇到问题，否则建议关闭此功能。</string>
     <string name="debug_enable_logging">启用本地文件日志</string>
@@ -87,9 +68,6 @@
     <string name="breadcrumb_zoom">缩放</string>
     <string name="breadcrumb_pan">平移</string>
     <string name="breadcrumb_rotation">旋转</string>
-    <string name="breadcrumb_brightness">亮度</string>
-    <string name="breadcrumb_contrast">对比度</string>
-    <string name="breadcrumb_saturation">饱和度</string>
     <string name="breadcrumb_colors">色彩</string>
     <string name="breadcrumb_more">+还有 %1$d 项</string>
 
@@ -99,7 +77,7 @@
     <string name="cancel">取消</string>
 
     <string name="battery_warning_title">允许后台运行</string>
-    <string name="battery_warning_desc">允许 Undead Wallpaper 在后台运行，以防止系统将其关闭。</string>
+    <string name="battery_warning_desc">允许 视频壁纸 在后台运行，以防止系统将其关闭。</string>
     <string name="battery_warning_btn">修复</string>
     <string name="battery_instruction_step_1">1. 点击 应用电池使用情况</string>
     <string name="battery_instruction_step_2">2. 点击 允许后台使用</string>
@@ -115,8 +93,6 @@
     <string name="share_log_intent_title">分享调试日志</string>
     <string name="log_empty_toast">未找到日志文件或文件为空</string>
     <string name="log_cleared_toast">日志文件已清除</string>
-
-    <string name="parallax_icon_description">视差</string>
     <string name="parallax_card_title">视差</string>
     <string name="parallax_toggle_label">主屏幕视差</string>
     <string name="parallax_description">使视频随您滑动页面而移动。稍微放大视频以隐藏黑边。注意：并非所有自定义系统桌面应用都支持。</string>
@@ -130,7 +106,4 @@
     <string name="error_file_too_large">所选视频超过了 500 MB 的限制。</string>
     <string name="warning_status_bar_oem">可能不受所有启动器的支持。</string>
 
-    <!-- Undead Affects -->
-    <string name="undead_affects_description">接触主屏幕表面时触发的物理反应。</string>
-    <string name="undead_affects_haptics_description">物理接触时的震动响应。</string>
 </resources>

@@ -98,4 +98,23 @@ class ConfigChecksumHelperTest {
         assertTrue(helper.verifyChecksum(newJson, uri, newChecksum))
         assertFalse(helper.verifyChecksum(newJson, uri, legacyChecksum))
     }
+
+    @Test
+    fun testV2ChecksumCoversPlaylistAndSlotBlob() {
+        helper.generateHardwareKey()
+        val playlistJson = "[{\"fileName\":\"video.mp4\",\"slot\":\"HOME_LIGHT\"}]"
+        val slotJson = "{\"previewSlot\":\"HOME_LIGHT\",\"slots\":[]}"
+
+        val computed = helper.computeChecksumV2(playlistJson, slotJson)
+        assertTrue(helper.verifyChecksumV2(playlistJson, slotJson, computed))
+
+        // Mutated slot blob (e.g. a torn slot write) must fail verification.
+        assertFalse(helper.verifyChecksumV2(playlistJson, slotJson.replace("HOME_LIGHT", "LOCK_DARK"), computed))
+        // Mutated playlist must fail verification.
+        assertFalse(helper.verifyChecksumV2("[]", slotJson, computed))
+        // Null payloads seal consistently and differ from a present slot blob.
+        val emptySeal = helper.computeChecksumV2(null, null)
+        assertTrue(helper.verifyChecksumV2(null, null, emptySeal))
+        assertFalse(helper.verifyChecksumV2(null, slotJson, emptySeal))
+    }
 }

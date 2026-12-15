@@ -16,8 +16,7 @@ class EngineFSMTest {
 
     @Test
     fun testInitializationFlow() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val fsm = EngineFSM(context)
+        val fsm = EngineFSM()
         
         assertEquals(EngineState.Uninitialized, fsm.state)
         
@@ -34,8 +33,7 @@ class EngineFSMTest {
 
     @Test
     fun testVisibilityChangesWhenReady() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val fsm = EngineFSM(context)
+        val fsm = EngineFSM()
         
         fsm.transition(EngineEvent.InitializeRequested)
         fsm.transition(EngineEvent.InitializationComplete)
@@ -55,8 +53,7 @@ class EngineFSMTest {
 
     @Test
     fun testTeardownAndRedundantInits() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val fsm = EngineFSM(context)
+        val fsm = EngineFSM()
         
         fsm.transition(EngineEvent.InitializeRequested)
         fsm.transition(EngineEvent.InitializationComplete)
@@ -78,17 +75,16 @@ class EngineFSMTest {
     }
 
     @Test
-    fun testThanatosisLifecycleAndResurrection() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val fsm = EngineFSM(context)
+    fun testErrorFallbackLifecycleAndResurrection() {
+        val fsm = EngineFSM()
 
-        // Enter Thanatosis from Ready
+        // Enter ErrorFallback from Ready
         fsm.transition(EngineEvent.InitializeRequested)
         fsm.transition(EngineEvent.InitializationComplete)
 
-        val effect1 = fsm.transition(EngineEvent.EnterThanatosis("Container malformed", isZeroDecoder = false))
-        assertEquals(EngineState.Thanatosis("Container malformed", isZeroDecoder = false), fsm.state)
-        assertTrue(effect1 is EngineEffect.StartThanatosis)
+        val effect1 = fsm.transition(EngineEvent.EnterErrorFallback("Container malformed", isZeroDecoder = false))
+        assertEquals(EngineState.ErrorFallback("Container malformed", isZeroDecoder = false), fsm.state)
+        assertTrue(effect1 is EngineEffect.StartErrorFallback)
 
         // Visibility throttles playback
         val effect3 = fsm.transition(EngineEvent.VisibilityChanged(isVisible = false))

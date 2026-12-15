@@ -1,32 +1,22 @@
 <resources>
-    <string name="app_name">Undead Wallpaper</string>
+    <string name="app_name">Sfondo video</string>
     <string name="action_settings">Informazioni</string>
     <string name="action_battery_optimization">Ottimizzazione Batteria</string>
     <string name="action_faq">Aiuto / FAQ</string>
 
     <!-- Strings used for fragments for navigation -->
-    <string name="first_fragment_label">Undead Wallpaper</string>
-    <string name="second_fragment_label">Informazioni</string>
-    <string name="previous">Precedente</string>
 
     <!-- UI Strings -->
     <string name="pick_video">Scegli Video</string>
     <string name="playback_mode_setting">Modalita Playback</string>
     <string name="recent_files">Playlist</string>
     <string name="playlist_instructions">Tieni premuto per riordinare. Scorri a sinistra o a destra per rimuovere.</string>
-    <string name="playlist_instructions_empty">La tomba è vuota. Tocca per aggiungere un video.</string>
-    <string name="error_cannot_remove_last_video">Impossibile rimuovere l\'ultimo video nella playlist.</string>
+    <string name="playlist_instructions_empty">Nessun video in questo slot. Tocca Aggiungi video per sceglierne uno.</string>
     <string name="wallpaper_description">Uno sfondo animato che riproduce video.</string>
     <string name="activating_wallpaper_message">Attivazione dello sfondo…</string>
     <string name="select_video_first_message">Si prega di selezionare un video</string>
 
-    <string name="profile_image_content_description">Immagine profilo sviluppatore</string>
-    <string name="github_profile_text"><![CDATA[<a href="https://github.com/maocide/">GitHub: maocide</a>]]></string>
-    <string name="license_text"><![CDATA[<a href="https://www.gnu.org/licenses/gpl-3.0.en.html">Licenza: GNU GPL v3.0</a>]]></string>
-
     <!-- About Page Strings -->
-    <string name="about_header_story">La Storia Dietro il Nome</string>
-    <string name="about_story_content">Non è solo un gioco di parole con sfondo <b>live</b> (animato). Il nome <b>UndeadWallpaper</b> è personale. Dopo una lunga, forzata pausa dalla programmazione, questo progetto è stato il primo segno di vita—il momento in cui una passione che era sepolta è tornata a galla con forza. Quest\'app non è solo <b>live</b>; è il simbolo di uno sviluppatore che torna dal mondo dei morti. È <b>non morta</b> (undead), perché certe cose sono troppo ostinate per morire.</string>
     <string name="about_header_features">Cosa Fa</string>
     <string name="about_feature_loops">• Loop Perfetti: Trasforma qualsiasi video sul tuo telefono in uno sfondo animato fluido e senza interruzioni.</string>
     <string name="about_feature_freedom">• Libertà Totale: Niente pubblicità, niente acquisti in-app, nessuna fregatura. Mai.</string>
@@ -66,17 +56,11 @@
     <!-- Status Bar Icon Color Settings -->
     <string name="status_bar_icons_label">Icone Barra di Stato</string>
     <string name="status_bar_auto">Automatico</string>
-    <string name="status_bar_white_icons">Bianche</string>
-    <string name="status_bar_black_icons">Nere</string>
 
     <!-- UI Headers & Sections -->
-    <string name="custom_settings_header">Impostazioni personalizzate</string>
-    <string name="importing_video">Infestando nuovi file</string>
-    <string name="preparing_assets">Risvegliando i non morti</string>
+    <string name="importing_video">Importazione del video…</string>
     <string name="positioning_header">Posizionamento</string>
     <string name="color_header">Colore</string>
-    <string name="general_header">Generali</string>
-    <string name="global_settings_header">Impostazioni Globali</string>
     <string name="debug_options_header">Opzioni Debug</string>
     <string name="debug_logging_description">Abilita il logging su file locale per individuare crash complessi. Si consiglia di lasciarlo disattivato a meno che non si riscontrino problemi.</string>
     <string name="debug_enable_logging">Abilita Log su File Locale</string>
@@ -92,9 +76,6 @@
     <string name="breadcrumb_zoom">Zoom</string>
     <string name="breadcrumb_pan">Pan</string>
     <string name="breadcrumb_rotation">Rotazione</string>
-    <string name="breadcrumb_brightness">Luminosità</string>
-    <string name="breadcrumb_contrast">Contrasto</string>
-    <string name="breadcrumb_saturation">Saturazione</string>
     <string name="breadcrumb_colors">Colore</string>
     <string name="breadcrumb_more">+%1$d altri</string>
 
@@ -105,7 +86,7 @@
 
     <!-- Battery Optimization Warning -->
     <string name="battery_warning_title">Consenti in Background</string>
-    <string name="battery_warning_desc">Consenti a Undead Wallpaper di essere eseguito in background per evitare che il sistema lo chiuda.</string>
+    <string name="battery_warning_desc">Consenti a Sfondo video di essere eseguito in background per evitare che il sistema lo chiuda.</string>
     <string name="battery_warning_btn">Correggi</string>
     <string name="battery_instruction_step_1">1. Tocca "Batteria dell'app"</string>
     <string name="battery_instruction_step_2">2. Tocca "Consenti l'utilizzo in background"</string>
@@ -124,7 +105,6 @@
     <string name="log_cleared_toast">File di log cancellato</string>
 
     <!-- Parallax -->
-    <string name="parallax_icon_description">Parallasse</string>
     <string name="parallax_card_title">Parallasse</string>
     <string name="parallax_toggle_label">Parallasse Home Screen</string>
     <string name="parallax_description">Sposta il video mentre scorri le pagine. Zoomma leggermente il video per nascondere i bordi neri. Nota: potrebbe non funzionare con alcuni launcher personalizzati.</string>
@@ -138,7 +118,4 @@
     <string name="error_file_too_large">Il video selezionato supera il limite di 500 MB.</string>
     <string name="warning_status_bar_oem">Potrebbe non essere supportato da tutti i launcher.</string>
 
-    <!-- Undead Affects -->
-    <string name="undead_affects_description">Reazioni fisiche innescate dal contatto con la superficie della home.</string>
-    <string name="undead_affects_haptics_description">Risposta di vibrazione al contatto fisico.</string>
 </resources>

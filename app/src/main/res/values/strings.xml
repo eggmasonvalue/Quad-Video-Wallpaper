@@ -1,72 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Undead Wallpaper</string>
+    <string name="app_name">Video Wallpaper</string>
     <string name="action_settings">About</string>
     <string name="action_battery_optimization">Battery Optimization</string>
     <string name="action_faq">Help / FAQ</string>
+    <string name="more_options">More options</string>
+    <string name="back">Back</string>
 
-    <!-- Strings used for fragments for navigation -->
-    <string name="first_fragment_label">Undead Wallpaper</string>
-    <string name="second_fragment_label">About</string>
-    <string name="previous">Previous</string>
+    <!-- Slot picker -->
+    <string name="slot_section_title">Wallpaper slot</string>
+    <string name="slot_target_label">Target</string>
+    <string name="slot_appearance_label">Appearance</string>
+    <string name="slot_home">Home</string>
+    <string name="slot_lock">Lock</string>
+    <string name="slot_light">Light</string>
+    <string name="slot_dark">Dark</string>
+    <string name="slot_home_light">Home Light</string>
+    <string name="slot_home_dark">Home Dark</string>
+    <string name="slot_lock_light">Lock Light</string>
+    <string name="slot_lock_dark">Lock Dark</string>
+    <string name="slot_pill_home_light">Home L</string>
+    <string name="slot_pill_home_dark">Home D</string>
+    <string name="slot_pill_lock_light">Lock L</string>
+    <string name="slot_pill_lock_dark">Lock D</string>
 
-    <!-- UI Strings -->
-    <string name="pick_video">Pick Video</string>
-    <string name="playback_mode_setting">Playback Mode</string>
+    <!-- Preview -->
+    <string name="preview_empty_title">No video yet</string>
+    <string name="preview_empty_body">Pick a video to use as your wallpaper for %1$s.</string>
+    <string name="pick_video">Pick video</string>
+    <string name="use_from_library">Use from library</string>
+    <string name="use_from_library_hint">Assign an already-imported video to %1$s.</string>
+    <string name="library_title">Your library</string>
+    <string name="library_empty">No imported videos yet. Pick a video to get started.</string>
+    <string name="tune_video">Tune</string>
+    <string name="clear_slot">Clear slot</string>
+    <string name="importing_video">Importing video…</string>
+
+    <!-- Playlist -->
     <string name="recent_files">Playlist</string>
-    <string name="playlist_instructions">Long-press to reorder. Swipe left or right to remove.</string>
-    <string name="playlist_instructions_empty">The grave is empty. Tap to add a video.</string>
-    <string name="error_cannot_remove_last_video">Cannot remove the last video in the playlist.</string>
+    <string name="add_video">Add video</string>
+    <string name="active_badge">Active</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="playlist_instructions">Use the arrow buttons to reorder. Tap a video to make it active.</string>
+    <string name="playlist_instructions_empty">No videos in this slot yet. Tap Add video to pick one.</string>
+    <string name="playback_mode_setting">Playback mode</string>
+    <string name="playback_mode_loop">Loop</string>
+    <string name="playback_mode_oneshot">One-shot</string>
+    <string name="playback_mode_loop_all">Loop all</string>
+    <string name="playback_mode_shuffle">Shuffle</string>
+
+    <!-- Settings groups -->
+    <string name="settings_playback_header">Playback</string>
+    <string name="settings_motion_header">Motion &amp; Touch</string>
+    <string name="settings_display_header">Display</string>
+    <string name="start_time_label">Start time</string>
+    <string name="start_time_resume">Resume</string>
+    <string name="start_time_restart">Restart</string>
+    <string name="start_time_random">Random</string>
+    <string name="status_bar_icons_label">Status bar icons</string>
+    <string name="status_bar_auto">Auto</string>
+    <string name="status_bar_light">Light</string>
+    <string name="status_bar_dark">Dark</string>
+
+    <!-- Parallax -->
+    <string name="parallax_card_title">Parallax</string>
+    <string name="parallax_toggle_label">Home screen parallax</string>
+    <string name="parallax_description">Makes the video shift as you swipe pages. Zoom in slightly to hide black edges. Not supported by all launchers.</string>
+    <string name="parallax_strength_label">Parallax strength</string>
+    <string name="parallax_position_hint">Parallax active: home screen swipes shift position from this preview.</string>
+
+    <!-- Touch effects -->
+    <string name="touch_effects_label">Touch effects</string>
+    <string name="touch_effect_none">None</string>
+    <string name="touch_effect_bounce">Bounce</string>
+    <string name="touch_effect_shake">Shake</string>
+    <string name="touch_effect_hop">Hop</string>
+    <string name="touch_intensity_label">Intensity</string>
+    <string name="haptics_label">Haptics</string>
+    <string name="haptics_description">Vibration as the video reacts to touch.</string>
+
+    <!-- Display -->
+    <string name="floating_preview_label">Floating preview</string>
+    <string name="floating_preview_description">Keep a small floating preview visible while tuning a video.</string>
+
+    <!-- Set wallpaper -->
+    <string name="set_wallpaper">Set wallpaper</string>
+    <string name="set_wallpaper_options">Set wallpaper options</string>
+    <string name="set_wallpaper_for_slot">Set for %1$s</string>
     <string name="wallpaper_description">A live wallpaper that plays video.</string>
     <string name="activating_wallpaper_message">Activating wallpaper…</string>
-    <string name="resurrecting_wallpaper_message" translatable="false">[0xDEADBEEF] † U̶W̶U̸_̵R̸I̶S̶E̷ †</string>
     <string name="select_video_first_message">Please select a video first</string>
-    <string name="dismiss_preview">Dismiss preview</string>
-    <string name="restore_preview">Restore floating preview</string>
+    <string name="video_added_message">Video added</string>
+    <string name="removed_message">Video removed</string>
+    <string name="slot_cleared_message">Slot cleared</string>
 
-    <!-- SharedPreferences Keys. These are not meant for translation. -->
-    <string name="video_uri" translatable="false">video_uri</string>
-    <string name="playback_mode" translatable="false">playback_mode</string>
-    <string name="video_zoom_level" translatable="false">video_zoom_level</string>
-    <string name="video_start_ms" translatable="false">video_start_ms</string>
-    <string name="video_end_ms" translatable="false">video_end_ms</string>
-
-    <string name="default_video_filename" translatable="false">zombillie_default.mp4</string>
-    <string name="profile_image_content_description">Developer profile picture</string>
-    <string name="github_profile_text"><a href="https://github.com/maocide/">GitHub: maocide</a></string>
-    <string name="github_profile_url" translatable="false">https://github.com/maocide/</string>
-    <string name="license_text"><a href="https://www.gnu.org/licenses/gpl-3.0.en.html">License: GNU GPL v3.0</a></string>
-    <string name="license_url" translatable="false">https://www.gnu.org/licenses/gpl-3.0.en.html</string>
-
-    <!-- About Page Strings -->
-    <string name="about_header_story">The Story Behind the Name</string>
-    <string name="about_story_content">This isn\'t just a clever pun on <b>live</b> wallpaper. The name <b>UndeadWallpaper</b> is personal. After a long, forced hiatus from coding, this project was the first sign of life—the moment a passion that was buried came clawing its way back to the surface. This app isn\'t just <b>live</b>; it\'s a symbol of a developer coming back from the dead. It\'s <b>undead</b>, because some things are just too stubborn to die.</string>
-    <string name="about_header_features">What it Does</string>
-    <string name="about_feature_loops">• Silky-Smooth Loops: Turns any video on your phone into a seamless, stutter-free live wallpaper.</string>
-    <string name="about_feature_freedom">• Total Freedom: No ads, no in-app purchases, no bullshit. Ever.</string>
-    <string name="about_feature_control">• You\'re in Control: Keeps track of your recent videos for quick swaps and seamless loops.</string>
-    <string name="playback_mode_loop">Loop One</string>
-    <string name="playback_mode_oneshot">One Shot</string>
-    <string name="playback_mode_loop_all">Loop All</string>
-    <string name="playback_mode_shuffle">Shuffle</string>
-    <string name="scaling_mode">Scaling Mode</string>
+    <!-- Video settings -->
+    <string name="scaling_mode">Scaling mode</string>
     <string name="scaling_mode_fit">Fit</string>
     <string name="scaling_mode_fill">Fill</string>
     <string name="scaling_mode_stretch">Stretch</string>
     <string name="advanced">Advanced</string>
-    <string name="horizontal_position">Horizontal Position</string>
-    <string name="vertical_position">Vertical Position</string>
+    <string name="horizontal_position">Horizontal position</string>
+    <string name="vertical_position">Vertical position</string>
     <string name="zoom">Zoom</string>
     <string name="brightness">Brightness</string>
     <string name="contrast">Contrast</string>
     <string name="saturation">Saturation</string>
     <string name="reset">Reset</string>
-    <string name="reset_all">Reset All</string>
+    <string name="reset_all">Reset all</string>
+    <string name="reset_transforms">Reset transforms</string>
     <string name="rotation">Rotation</string>
-    <string name="mirror_video">Mirror Video</string>
+    <string name="mirror_video">Mirror video</string>
     <string name="flip_horizontal">Horizontal</string>
     <string name="flip_vertical">Vertical</string>
+    <string name="positioning_header">Positioning</string>
+    <string name="color_header">Color</string>
 
-    <!-- Error and Warning Messages -->
+    <!-- Breadcrumbs (modified-settings summary) -->
+    <string name="breadcrumb_zoom">Zoom</string>
+    <string name="breadcrumb_pan">Pan</string>
+    <string name="breadcrumb_rotation">Rotation</string>
+    <string name="breadcrumb_colors">Color</string>
+    <string name="breadcrumb_more">+%1$d more</string>
+    <string name="breadcrumb_flipped">Flipped</string>
+
+    <!-- Errors -->
     <string name="error_permission_failed">Failed to get permission for the selected file.</string>
     <string name="warning_4k_video">Warning: 4K videos may crash or lag on some devices.</string>
     <string name="error_copy_failed">Failed to copy video file.</string>
@@ -75,93 +134,53 @@
     <string name="error_could_not_read_video_duration">Could not read video duration.</string>
     <string name="warning_random_start_time_delay">Random might cause delay due to seek</string>
     <string name="error_video_too_large">Video too large! Max supported resolution is 4K (UHD).</string>
+    <string name="error_file_too_large">Selected video exceeds the 500 MB limit.</string>
     <string name="error_open_settings_failed">Unable to open settings</string>
     <string name="error_no_browser">Unable to open browser</string>
-    <string name="error_device_not_supported">Your device does not support Live Wallpapers.</string>
+    <string name="error_device_not_supported">Your device does not support live wallpapers.</string>
+    <string name="warning_status_bar_oem">May not be supported by all launchers.</string>
 
-    <!-- Status Bar Icon Color Settings -->
-    <string name="status_bar_icons_label">Status Bar Icons</string>
-    <string name="status_bar_auto">Auto</string>
-    <string name="status_bar_white_icons">White</string>
-    <string name="status_bar_black_icons">Black</string>
-
-    <!-- UI Headers & Sections -->
-    <string name="custom_settings_header">Custom Settings</string>
-    <string name="importing_video">Infesting new files</string>
-    <string name="preparing_assets">Awakening the undead</string>
-    <string name="positioning_header">Positioning</string>
-    <string name="color_header">Color</string>
-    <string name="general_header">General</string>
-    <string name="global_settings_header">Global Settings</string>
-    <string name="debug_options_header">Debug Options</string>
-    <string name="debug_logging_description">Enable local file logging to catch hard crashes. It is recommended to leave this off unless you are experiencing issues.</string>
-    <string name="debug_enable_logging">Enable Local File Logging</string>
-    <string name="debug_clear_log">Clear Log</string>
-    <string name="debug_share_log">Share Log</string>
-    <string name="breadcrumb_placeholder" translatable="false">Zoom, Pan, Rot</string>
-
-    <!-- Start Time Settings -->
-    <string name="start_time_label">On Visible</string>
-    <string name="start_time_resume">Resume</string>
-    <string name="start_time_restart">Restart</string>
-    <string name="start_time_random">Random</string>
-
-    <string name="breadcrumb_zoom">Zoom</string>
-    <string name="breadcrumb_pan">Pan</string>
-    <string name="breadcrumb_rotation">Rotation</string>
-    <string name="breadcrumb_brightness">Brightness</string>
-    <string name="breadcrumb_contrast">Contrast</string>
-    <string name="breadcrumb_saturation">Saturation</string>
-    <string name="breadcrumb_colors">Color</string>
-    <string name="breadcrumb_more">+%1$d more</string>
-
-    <string name="remove_file_title">Remove Video</string>
-    <string name="remove_file_message">Are you sure you want to remove %s from the app?</string>
+    <!-- Remove confirmation -->
+    <string name="remove_file_title">Remove video</string>
+    <string name="remove_file_message">Are you sure you want to remove %s from this slot?</string>
     <string name="remove_action">Remove</string>
     <string name="cancel">Cancel</string>
 
-    <!-- Battery Optimization Warning -->
-    <string name="battery_warning_title">Allow Background Performance</string>
-    <string name="battery_warning_desc">Allow Undead Wallpaper to run in the background to prevent the system from killing it.</string>
+    <!-- Battery optimization -->
+    <string name="battery_warning_title">Allow background performance</string>
+    <string name="battery_warning_desc">Allow Video Wallpaper to run in the background so the system does not stop it.</string>
     <string name="battery_warning_btn">Fix</string>
     <string name="battery_instruction_step_1">1. Tap App Battery Usage</string>
     <string name="battery_instruction_step_2">2. Tap Allow Background Usage</string>
-    <string name="battery_instruction_step_3">3. Allow and Select Unrestricted</string>
+    <string name="battery_instruction_step_3">3. Allow and select Unrestricted</string>
     <string name="battery_warning_go_to_settings">Go to Settings</string>
 
-    <!-- Debug Logger -->
+    <!-- About -->
+    <string name="about_description">Turn any video on your phone into a live wallpaper. Four independent slots keep Home and Lock screen videos for light and dark system themes.</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_header_features">What it does</string>
+    <string name="about_feature_loops">• Smooth loops: seamless, stutter-free playback of any imported video.</string>
+    <string name="about_feature_freedom">• Total freedom: no ads and no in-app purchases. Ever.</string>
+    <string name="about_feature_control">• You\'re in control: per-video tuning for position, zoom, rotation, flip, and color.</string>
+    <string name="about_feature_slots">• Four slots: separate Home/Lock videos for light and dark mode, with automatic fallback.</string>
+    <string name="github_label">GitHub</string>
+    <string name="github_profile_url" translatable="false">https://github.com/maocide/</string>
+    <string name="license_label">License: GNU GPL v3.0</string>
+    <string name="license_url" translatable="false">https://www.gnu.org/licenses/gpl-3.0.en.html</string>
+
+    <!-- Debug logging -->
+    <string name="debug_options_header">Debug options</string>
+    <string name="debug_logging_description">Enable local file logging to catch hard crashes. It is recommended to leave this off unless you are experiencing issues.</string>
+    <string name="debug_enable_logging">Enable local file logging</string>
+    <string name="debug_clear_log">Clear log</string>
+    <string name="debug_share_log">Share log</string>
     <string name="log_enabled_toast">Local file logging enabled</string>
     <string name="log_disabled_toast">Local file logging disabled</string>
-    <string name="share_log_title">Share Debug Log</string>
+    <string name="share_log_title">Share debug log</string>
     <string name="share_log_warning">The debug log may contain sensitive information such as file names or device details. Are you sure you want to share it?</string>
     <string name="share_log_confirm">Share</string>
     <string name="share_log_cancel">Cancel</string>
-    <string name="share_log_intent_title">Share Debug Log</string>
+    <string name="share_log_intent_title">Share debug log</string>
     <string name="log_empty_toast">Log file not found or empty</string>
     <string name="log_cleared_toast">Log file cleared</string>
-
-    <!-- Parallax -->
-    <string name="parallax_icon_description">Parallax</string>
-    <string name="parallax_card_title">Parallax</string>
-    <string name="parallax_toggle_label">Home Screen Parallax</string>
-    <string name="parallax_description">Makes the video shift as you swipe pages. Zoom in the video slightly to hide black edges. Note: Not supported by all custom system launchers.</string>
-    <string name="parallax_strength_label">Parallax Strength</string>
-    <string name="parallax_position_hint">Parallax active: home screen swipes shift position from this preview.</string>
-
-    <string name="error_file_too_large">Selected video exceeds the 500 MB limit.</string>
-    <string name="warning_status_bar_oem">May not be supported by all launchers.</string>
-
-    <!-- Undead Affects -->
-    <string name="badge_new_stamp" translatable="false">NEW!</string>
-    <string name="undead_affects_icon_description" translatable="false">Undead Affects</string>
-    <string name="undead_affects_card_title" translatable="false">Undead Affects</string>
-    <string name="undead_affects_description">Physical reactions triggered by making contact with the home surface.</string>
-    <string name="undead_affects_type_label" translatable="false">Touch Reflex</string>
-    <string name="undead_affect_none" translatable="false">None</string>
-    <string name="undead_affect_jolt" translatable="false">Shake</string>
-    <string name="undead_affect_hop" translatable="false">Hop</string>
-    <string name="undead_affect_bounce" translatable="false">Bounce</string>
-    <string name="undead_affects_strength_label" translatable="false">Affliction</string>
-    <string name="undead_affects_haptics_label" translatable="false">Force Feedback</string>
-    <string name="undead_affects_haptics_description">Vibration response upon physical contact.</string>
 </resources>

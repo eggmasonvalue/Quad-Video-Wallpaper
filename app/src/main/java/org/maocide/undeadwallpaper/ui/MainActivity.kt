@@ -1,261 +1,178 @@
 package org.maocide.undeadwallpaper.ui
 
-import org.maocide.undeadwallpaper.databinding.ActivityMainBinding
-
-import org.maocide.undeadwallpaper.R
-
-import org.maocide.undeadwallpaper.data.PreferencesManager
-import org.maocide.undeadwallpaper.event.WallpaperEvent
-import org.maocide.undeadwallpaper.event.WallpaperEventBus
-import org.maocide.undeadwallpaper.service.UndeadWallpaperService
-
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.net.Uri
-import android.view.KeyEvent
-import android.view.MotionEvent
-import org.maocide.undeadwallpaper.utils.FileLogger
-import org.maocide.undeadwallpaper.utils.SafeKeyDebouncer
-import org.maocide.undeadwallpaper.utils.setSafeOnClickListener
-import java.io.File
-import android.view.Display
-import android.view.Menu
-import android.view.MenuItem
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.navigation.findNavController
-import androidx.navigation.ui.AppBarConfiguration
-import androidx.navigation.ui.navigateUp
-import androidx.navigation.ui.setupActionBarWithNavController
-import com.google.android.material.snackbar.Snackbar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.core.net.toUri
-import androidx.core.view.doOnLayout
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import org.maocide.undeadwallpaper.R
+import org.maocide.undeadwallpaper.service.UndeadWallpaperService
+import org.maocide.undeadwallpaper.ui.theme.VideoWallpaperTheme
+import org.maocide.undeadwallpaper.utils.FileLogger
 
-class MainActivity : AppCompatActivity() {
+/** Top-level navigation destinations for the single-activity app. */
+private enum class Screen { SETTINGS, ABOUT }
 
-    private lateinit var appBarConfiguration: AppBarConfiguration
-    private lateinit var binding: ActivityMainBinding
-    private lateinit var preferencesManager: PreferencesManager
+class MainActivity : ComponentActivity() {
 
-    private val sharedViewModel: SettingsViewModel by viewModels()
-    private val keyDebouncer = SafeKeyDebouncer(debounceMs = 300L)
-
-    private lateinit var tombstoneController: TombstoneController
+    private val viewModel: SettingsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-
-        binding = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
         window.setHideOverlayWindows(true)
 
-        setSupportActionBar(binding.toolbar)
-
-        val navController = findNavController(R.id.nav_host_fragment_content_main)
-        appBarConfiguration = AppBarConfiguration(navController.graph)
-        setupActionBarWithNavController(navController, appBarConfiguration)
-
-        preferencesManager = PreferencesManager(this)
-
-        tombstoneController = TombstoneController(
-            fab = binding.fabSetWallpaper,
-            preferencesManager = preferencesManager
-        ).apply {
-            setup()
-        }
-
-        binding.fabSetWallpaper.setSafeOnClickListener(debounceMs = 300L) { view ->
-            lifecycleScope.launch {
-                val videoUri = getValidWallpaperUri()
-
-                if (videoUri != null) {
-                    preferencesManager.saveActiveVideoUri(videoUri.toString())
-                    preferencesManager.saveAnchorVideoUri(videoUri.toString())
-                    WallpaperEventBus.emit(WallpaperEvent.VideoUriChanged)
-
-                    if (tombstoneController.isBroken) {
-                        Snackbar.make(
-                            view,
-                            getString(R.string.resurrecting_wallpaper_message),
-                            Snackbar.LENGTH_SHORT
-                        ).setAnchorView(R.id.fab_set_wallpaper).show()
-
-                        tombstoneController.resurrect {
-                            launchWallpaperPicker()
-                        }
-                    } else {
-                        Snackbar.make(
-                            view,
-                            getString(R.string.activating_wallpaper_message),
-                            Snackbar.LENGTH_SHORT
-                        ).setAnchorView(R.id.fab_set_wallpaper).show()
-
-                        launchWallpaperPicker()
-                    }
-                } else {
-                    Toast.makeText(
-                        this@MainActivity,
-                        getString(R.string.select_video_first_message),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
+        setContent {
+            VideoWallpaperTheme {
+                VideoWallpaperApp(viewModel = viewModel)
             }
         }
     }
+}
 
-    override fun onResume() {
-        super.onResume()
-        checkDisplayConfinement()
+@Composable
+private fun VideoWallpaperApp(viewModel: SettingsViewModel) {
+    val context = LocalContext.current
+    var screen by rememberSaveable { mutableStateOf(Screen.SETTINGS) }
+
+    // Refresh battery-optimization state and slot/library data whenever we return.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshBatteryOptimizationState()
+                viewModel.refresh()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    private fun checkDisplayConfinement() {
-        val currentDisplayId = display?.displayId ?: Display.DEFAULT_DISPLAY
+    val pickVideoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importVideo(uri)
+        }
+    }
 
-        if (currentDisplayId != Display.DEFAULT_DISPLAY) {
-            binding.fabSetWallpaper.isEnabled = false
+    val onPickVideo: () -> Unit = {
+        pickVideoLauncher.launch(arrayOf("video/*"))
+    }
+
+    val onSetWallpaper: (org.maocide.undeadwallpaper.model.WallpaperSlot) -> Unit = { slot ->
+        val hasVideo = viewModel.prepareSetWallpaper(slot)
+        if (!hasVideo) {
             Toast.makeText(
-                this,
-                getString(R.string.error_device_not_supported),
-                Toast.LENGTH_LONG
+                context,
+                context.getString(R.string.select_video_first_message),
+                Toast.LENGTH_SHORT
             ).show()
         } else {
-            binding.fabSetWallpaper.isEnabled = true
-        }
-    }
-
-    /**
-     * Handles manual video interaction from playlist curation,
-     * checking against the Unlucky 13 threshold to trigger the break animation.
-     */
-    fun onManualVideoInteraction() {
-        tombstoneController.onManualTap()
-    }
-
-    private fun launchWallpaperPicker() {
-        val currentDisplayId = display?.displayId ?: Display.DEFAULT_DISPLAY
-
-        if (currentDisplayId != Display.DEFAULT_DISPLAY) {
             Toast.makeText(
-                this@MainActivity,
-                getString(R.string.error_device_not_supported),
-                Toast.LENGTH_LONG
+                context,
+                context.getString(R.string.activating_wallpaper_message),
+                Toast.LENGTH_SHORT
             ).show()
-            return
+            launchWallpaperPicker(context)
         }
+    }
 
-        val intent = Intent(
-            WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER
+    val onOpenBatterySettings: () -> Unit = { openBatteryOptimizationSettings(context) }
+    val onOpenFaq: () -> Unit = { openFaq(context) }
+
+    when (screen) {
+        Screen.SETTINGS -> SettingsScreen(
+            viewModel = viewModel,
+            onPickVideo = onPickVideo,
+            onSetWallpaper = onSetWallpaper,
+            onOpenAbout = { screen = Screen.ABOUT },
+            onOpenBatterySettings = onOpenBatterySettings,
+            onOpenFaq = onOpenFaq
         )
-        intent.putExtra(
+        Screen.ABOUT -> AboutScreen(
+            viewModel = viewModel,
+            onBack = { screen = Screen.SETTINGS }
+        )
+    }
+}
+
+private fun launchWallpaperPicker(context: android.content.Context) {
+    val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
+        putExtra(
             WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-            ComponentName(this@MainActivity, UndeadWallpaperService::class.java)
+            ComponentName(context, UndeadWallpaperService::class.java)
         )
-        try {
-            startActivity(intent)
-        } catch (_: Exception) {
-            Toast.makeText(
-                this@MainActivity,
-                getString(R.string.error_device_not_supported),
-                Toast.LENGTH_LONG
-            ).show()
-        }
     }
-
-    private suspend fun getValidWallpaperUri(): Uri? = withContext(Dispatchers.IO) {
-        val uri = sharedViewModel.selectedVideoUri
-            ?: preferencesManager.getActiveVideoUri()?.toUri()
-        val path = uri?.path ?: return@withContext null
-        val file = File(path)
-        if (file.exists() && file.isFile) uri else null
+    try {
+        context.startActivity(intent)
+    } catch (e: Exception) {
+        FileLogger.e("MainActivity", "Failed to launch wallpaper picker", e)
+        Toast.makeText(
+            context,
+            context.getString(R.string.error_device_not_supported),
+            Toast.LENGTH_LONG
+        ).show()
     }
+}
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        // Inflate the menu; this adds items to the action bar if it is present.
-        menuInflater.inflate(R.menu.menu_main, menu)
-        return true
+private fun openBatteryOptimizationSettings(context: android.content.Context) {
+    val requestIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+        data = "package:${context.packageName}".toUri()
     }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        val navController = findNavController(R.id.nav_host_fragment_content_main)
-        return when (item.itemId) {
-            R.id.action_faq -> {
-                try {
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        data =
-                            "https://github.com/maocide/UndeadWallpaper/blob/master/FAQ.md".toUri()
-                    }
-                    startActivity(intent)
-                } catch (e: Exception) {
-                    FileLogger.e("MainActivity", "Failed to open FAQ browser link", e)
-
-                    Toast.makeText(this, getString(R.string.error_no_browser), Toast.LENGTH_SHORT).show()
-                }
-                true
+    try {
+        context.startActivity(requestIntent)
+        return
+    } catch (e: Exception) {
+        FileLogger.w("MainActivity", "IGNORE_BATTERY_OPTIMIZATIONS unavailable, falling back", e)
+    }
+    try {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = "package:${context.packageName}".toUri()
             }
+        )
+    } catch (e: Exception) {
+        FileLogger.e("MainActivity", "Failed to open app settings", e)
+        Toast.makeText(
+            context,
+            context.getString(R.string.error_open_settings_failed),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+}
 
-            R.id.action_battery_optimization -> {
-                try {
-                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.fromParts("package", packageName, null)
-                    }
-                    startActivity(intent)
-                } catch (e: Exception) {
-                    FileLogger.e("MainActivity", "Failed to open app info settings", e)
-                    Toast.makeText(this, "Unable to open settings", Toast.LENGTH_SHORT).show()
-                }
-                true
+private fun openFaq(context: android.content.Context) {
+    try {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW).apply {
+                data = "https://github.com/maocide/UndeadWallpaper/blob/master/FAQ.md".toUri()
             }
-
-            R.id.action_settings -> {
-                if (navController.currentDestination?.id != R.id.SecondFragment) {
-                    navController.navigate(R.id.action_FirstFragment_to_SecondFragment)
-                }
-                true
-            }
-
-            else -> super.onOptionsItemSelected(item)
-        }
-    }
-
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        // Suppress touch input while window is obscured by system overlays
-        if ((ev.flags and MotionEvent.FLAG_WINDOW_IS_OBSCURED) != 0) {
-            return true
-        }
-        return super.dispatchTouchEvent(ev)
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // Drop throttled action keys (Back, Enter, Dpad Center, Media) or machine-gun repeats
-        if (keyDebouncer.shouldDropKeyEvent(event)) {
-            return true
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
-    override fun onPause() {
-        super.onPause()
-        keyDebouncer.reset()
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-    }
-
-    override fun onSupportNavigateUp(): Boolean {
-        val navController = findNavController(R.id.nav_host_fragment_content_main)
-        return navController.navigateUp(appBarConfiguration)
-                || super.onSupportNavigateUp()
+        )
+    } catch (e: Exception) {
+        FileLogger.e("MainActivity", "Failed to open FAQ", e)
+        Toast.makeText(
+            context,
+            context.getString(R.string.error_no_browser),
+            Toast.LENGTH_SHORT
+        ).show()
     }
 }

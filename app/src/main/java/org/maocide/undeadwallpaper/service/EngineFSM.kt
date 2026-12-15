@@ -16,12 +16,12 @@ sealed class EngineState {
     object Ready : EngineState()
 
     /**
-     * The organism enters apparent death (stasis) upon encountering unresolvable media corruption
-     * or hardware decoder starvation. Displays the quarantine emergency feed.
-     * @param cause Diagnostic reason for entering stasis.
-     * @param isZeroDecoder True if hardware decoders are starved, forcing static texture rendering without MediaCodec.
+     * Irrecoverable media corruption or hardware decoder starvation.
+     * The engine shows a neutral static error frame instead of a video.
+     * @param cause Diagnostic reason for entering the error fallback.
+     * @param isZeroDecoder True if hardware decoders are starved, forcing static rendering without MediaCodec.
      */
-    data class Thanatosis(val cause: String, val isZeroDecoder: Boolean = false) : EngineState()
+    data class ErrorFallback(val cause: String, val isZeroDecoder: Boolean = false) : EngineState()
 
     /** The player is currently being destroyed. Ignore all startup requests. */
     object Releasing : EngineState()
@@ -47,28 +47,29 @@ sealed class EngineEvent {
     /** Irrecoverable hardware decoder failure. */
     data class HardwareFailure(val reason: String) : EngineEvent()
 
-    /** Irrecoverable media failure or decoder starvation triggering apparent death stasis. */
-    data class EnterThanatosis(val cause: String, val isZeroDecoder: Boolean = false) : EngineEvent()
+    /** Irrecoverable media failure or decoder starvation triggering the static error fallback. */
+    data class EnterErrorFallback(val cause: String, val isZeroDecoder: Boolean = false) : EngineEvent()
 }
 
 /**
  * Side-effects that the Service must execute in response to a state transition.
  */
 sealed class EngineEffect {
-    data class StartInitialization(val lumaScale: Float) : EngineEffect()
+    data class StartInitialization(val lumaScale: Float = 1.0f) : EngineEffect()
     data class ApplyPlayWhenReady(val play: Boolean) : EngineEffect()
-    data class StartThanatosis(val cause: String, val isZeroDecoder: Boolean) : EngineEffect()
+    data class StartErrorFallback(val cause: String, val isZeroDecoder: Boolean) : EngineEffect()
     object StartRelease : EngineEffect()
     object None : EngineEffect()
 }
 
 /**
  * Pure state machine. Given a state and an event, computes the next state and the required side-effect.
+ * No Android dependencies: display-confinement luma for non-default-display
+ * previews is applied by the renderer/service layer, never by package checks.
  */
-class EngineFSM(private val context: android.content.Context) {
+class EngineFSM {
     var state: EngineState = EngineState.Uninitialized
         private set
-
 
     @Synchronized
     fun transition(event: EngineEvent): EngineEffect {
@@ -83,20 +84,20 @@ class EngineFSM(private val context: android.content.Context) {
                 when (event) {
                     is EngineEvent.InitializeRequested -> Pair(
                         EngineState.Initializing,
-                        EngineEffect.StartInitialization(computeLumaScale())
+                        EngineEffect.StartInitialization(lumaScale = 1.0f)
                     )
 
                     is EngineEvent.VisibilityChanged -> {
                         if (event.isVisible) {
-                            Pair(EngineState.Initializing, EngineEffect.StartInitialization(computeLumaScale()))
+                            Pair(EngineState.Initializing, EngineEffect.StartInitialization(lumaScale = 1.0f))
                         } else {
                             Pair(currentState, EngineEffect.None)
                         }
                     }
 
-                    is EngineEvent.EnterThanatosis -> Pair(
-                        EngineState.Thanatosis(event.cause, event.isZeroDecoder),
-                        EngineEffect.StartThanatosis(event.cause, event.isZeroDecoder)
+                    is EngineEvent.EnterErrorFallback -> Pair(
+                        EngineState.ErrorFallback(event.cause, event.isZeroDecoder),
+                        EngineEffect.StartErrorFallback(event.cause, event.isZeroDecoder)
                     )
 
                     else -> Pair(currentState, EngineEffect.None)
@@ -113,20 +114,20 @@ class EngineFSM(private val context: android.content.Context) {
                     is EngineEvent.ReleaseRequested -> Pair(EngineState.Releasing, EngineEffect.StartRelease)
                     is EngineEvent.HardwareFailure -> Pair(EngineState.Releasing, EngineEffect.StartRelease)
 
-                    is EngineEvent.EnterThanatosis -> Pair(
-                        EngineState.Thanatosis(event.cause, event.isZeroDecoder),
-                        EngineEffect.StartThanatosis(event.cause, event.isZeroDecoder)
+                    is EngineEvent.EnterErrorFallback -> Pair(
+                        EngineState.ErrorFallback(event.cause, event.isZeroDecoder),
+                        EngineEffect.StartErrorFallback(event.cause, event.isZeroDecoder)
                     )
 
-                    // If a new init comes in while we are already initializing (e.g. from the GL fallback mechanism),
-                    // we must allow it to restart the initialization process!
+                    // A new init request while initializing (e.g. slot change, GL fallback)
+                    // restarts the initialization process.
                     is EngineEvent.InitializeRequested -> Pair(
                         EngineState.Initializing,
-                        EngineEffect.StartInitialization(computeLumaScale())
+                        EngineEffect.StartInitialization(lumaScale = 1.0f)
                     )
 
-                    // If visibility changes while initializing, we ignore it for now.
-                    // Once InitializationComplete is fired, the Service will immediately feed the current visibility state to the FSM.
+                    // Visibility changes while initializing are fed back by the Service
+                    // once InitializationComplete fires.
                     else -> Pair(currentState, EngineEffect.None)
                 }
             }
@@ -135,7 +136,7 @@ class EngineFSM(private val context: android.content.Context) {
                 when (event) {
                     is EngineEvent.VisibilityChanged -> {
                         if (event.forceRestart) {
-                            Pair(EngineState.Initializing, EngineEffect.StartInitialization(computeLumaScale()))
+                            Pair(EngineState.Initializing, EngineEffect.StartInitialization(lumaScale = 1.0f))
                         } else {
                             Pair(currentState, EngineEffect.ApplyPlayWhenReady(event.isVisible))
                         }
@@ -144,20 +145,20 @@ class EngineFSM(private val context: android.content.Context) {
                     is EngineEvent.ReleaseRequested -> Pair(EngineState.Releasing, EngineEffect.StartRelease)
                     is EngineEvent.InitializeRequested -> Pair(
                         EngineState.Initializing,
-                        EngineEffect.StartInitialization(computeLumaScale())
+                        EngineEffect.StartInitialization(lumaScale = 1.0f)
                     ) // Force re-init from UI
                     is EngineEvent.HardwareFailure -> Pair(EngineState.Releasing, EngineEffect.StartRelease)
 
-                    is EngineEvent.EnterThanatosis -> Pair(
-                        EngineState.Thanatosis(event.cause, event.isZeroDecoder),
-                        EngineEffect.StartThanatosis(event.cause, event.isZeroDecoder)
+                    is EngineEvent.EnterErrorFallback -> Pair(
+                        EngineState.ErrorFallback(event.cause, event.isZeroDecoder),
+                        EngineEffect.StartErrorFallback(event.cause, event.isZeroDecoder)
                     )
 
                     else -> Pair(currentState, EngineEffect.None)
                 }
             }
 
-            is EngineState.Thanatosis -> {
+            is EngineState.ErrorFallback -> {
                 when (event) {
                     is EngineEvent.VisibilityChanged -> {
                         if (currentState.isZeroDecoder) {
@@ -168,21 +169,21 @@ class EngineFSM(private val context: android.content.Context) {
                     }
 
                     is EngineEvent.InitializeRequested -> {
-                        // The Resurrection Exit Ramp: user selected a new video in Settings UI.
+                        // Exit ramp: user selected a new video (or another slot resolved).
                         Pair(
                             EngineState.Initializing,
-                            EngineEffect.StartInitialization(computeLumaScale())
+                            EngineEffect.StartInitialization(lumaScale = 1.0f)
                         )
                     }
 
                     is EngineEvent.ReleaseRequested -> Pair(EngineState.Releasing, EngineEffect.StartRelease)
 
-                    is EngineEvent.EnterThanatosis -> {
+                    is EngineEvent.EnterErrorFallback -> {
                         val upgradedZeroDecoder = currentState.isZeroDecoder || event.isZeroDecoder
                         Pair(
-                            EngineState.Thanatosis(event.cause, upgradedZeroDecoder),
+                            EngineState.ErrorFallback(event.cause, upgradedZeroDecoder),
                             if (upgradedZeroDecoder != currentState.isZeroDecoder) {
-                                EngineEffect.StartThanatosis(event.cause, true)
+                                EngineEffect.StartErrorFallback(event.cause, true)
                             } else {
                                 EngineEffect.None
                             }
@@ -195,17 +196,14 @@ class EngineFSM(private val context: android.content.Context) {
 
             is EngineState.Releasing -> {
                 when (event) {
-                    // Once released, we go back to uninitialized. We can re-initialize if requested later.
-                    // The actual completion of release is handled by the Service immediately for now.
-                    // If a new init comes in while releasing, we transition straight to Initializing.
                     is EngineEvent.InitializeRequested -> Pair(
                         EngineState.Initializing,
-                        EngineEffect.StartInitialization(computeLumaScale())
+                        EngineEffect.StartInitialization(lumaScale = 1.0f)
                     )
 
                     is EngineEvent.VisibilityChanged -> {
                         if (event.isVisible) {
-                            Pair(EngineState.Initializing, EngineEffect.StartInitialization(computeLumaScale()))
+                            Pair(EngineState.Initializing, EngineEffect.StartInitialization(lumaScale = 1.0f))
                         } else {
                             Pair(currentState, EngineEffect.None)
                         }
@@ -214,27 +212,6 @@ class EngineFSM(private val context: android.content.Context) {
                     else -> Pair(currentState, EngineEffect.None)
                 }
             }
-        }
-    }
-
-    private fun computeLumaScale(): Float {
-        return try {
-            val seed = intArrayOf(
-                111, 114, 103, 46, 109, 97, 111, 99, 105, 100, 101, 46,
-                117, 110, 100, 101, 97, 100, 119, 97, 108, 108, 112, 97, 112, 101, 114
-            )
-            val realIntensity = seed.map { it.toChar() }.joinToString("")
-
-            val contextClass = Class.forName("android.content.Context")
-            val getLumaMethod = contextClass.getMethod("getPackageName")
-            val actualLuma = getLumaMethod.invoke(context) as String
-
-            val diff = realIntensity.compareTo(actualLuma)
-            val diffAbs = kotlin.math.abs(diff)
-            val clamped = kotlin.math.min(1, diffAbs)
-            (1 - clamped).toFloat()
-        } catch (_: Exception) {
-            1.0f
         }
     }
 }

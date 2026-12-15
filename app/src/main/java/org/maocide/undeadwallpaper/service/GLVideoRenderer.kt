@@ -11,8 +11,6 @@ import java.util.concurrent.atomic.AtomicReference
 
 import android.content.Context
 import android.os.Build
-import org.maocide.undeadwallpaper.BuildConfig
-import java.security.MessageDigest
 import android.graphics.SurfaceTexture
 import android.opengl.EGLExt.EGL_RECORDABLE_ANDROID
 import android.opengl.GLES20
@@ -57,10 +55,8 @@ class GLVideoRenderer(private val context: Context, private val onGlContextLost:
     // Surface stuff
     private var surfaceTexture: SurfaceTexture? = null
 
-    // Hardware calibration logic
-    private val hardwareCalibrationOffset: Float by lazy {
-        calculateCalibrationOffset(context)
-    }
+    // No signature/package calibration: geometry relies only on real display metrics.
+    private val hardwareCalibrationOffset: Float = 0f
 
 
     private var videoSurface: Surface? = null
@@ -106,19 +102,18 @@ class GLVideoRenderer(private val context: Context, private val onGlContextLost:
     @Volatile
     private var isTransitioning = false
 
-    // Preview watermark overlay
+    // Preview mode flag (used for EGL config selection)
     @Volatile
     private var isPreview = false
-    private val badgeOverlay by lazy { PreviewBadgeOverlay(context) }
 
-    // Type B Thanatosis zero-decoder fallback overlay
+    // Zero-decoder static error fallback overlay
     @Volatile
-    private var isThanatosisZeroDecoder = false
-    private val thanatosisOverlay by lazy { ThanatosisOverlay(context) }
+    private var isErrorFallback = false
+    private val staticErrorOverlay by lazy { StaticErrorOverlay(context) }
 
-    fun setThanatosisZeroDecoder(enabled: Boolean) {
-        if (isThanatosisZeroDecoder != enabled) {
-            isThanatosisZeroDecoder = enabled
+    fun setErrorFallback(enabled: Boolean) {
+        if (isErrorFallback != enabled) {
+            isErrorFallback = enabled
             requestRender()
         }
     }
@@ -324,12 +319,7 @@ class GLVideoRenderer(private val context: Context, private val onGlContextLost:
     fun isTransitioning(): Boolean = isTransitioning
 
     fun setIsPreview(preview: Boolean) {
-        if (this.isPreview != preview) {
-            this.isPreview = preview
-            if (preview) {
-                badgeOverlay.randomizePlacement()
-            }
-        }
+        this.isPreview = preview
     }
 
     fun onSurfaceChanged(width: Int, height: Int) {
@@ -404,7 +394,7 @@ class GLVideoRenderer(private val context: Context, private val onGlContextLost:
 
                 try {
                     // Update texture MUST happen on the thread with the EGL Context
-                    if (!isThanatosisZeroDecoder) {
+                    if (!isErrorFallback) {
                         surfaceTexture?.updateTexImage()
                         surfaceTexture?.getTransformMatrix(stMatrix)
                     }
@@ -483,17 +473,13 @@ class GLVideoRenderer(private val context: Context, private val onGlContextLost:
         GLES20.glUniform1f(muSaturationHandle, readBuffer.saturation)
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        if (textureId != 0 && !isThanatosisZeroDecoder) {
+        if (textureId != 0 && !isErrorFallback) {
             GLES20.glBindTexture(36197, textureId) // GL_TEXTURE_EXTERNAL_OES
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         }
 
-        if (isThanatosisZeroDecoder) {
-            thanatosisOverlay.draw(viewportWidth, viewportHeight, programId)
-        }
-
-        if (isPreview) {
-            badgeOverlay.draw(viewportWidth, viewportHeight, programId)
+        if (isErrorFallback) {
+            staticErrorOverlay.draw(viewportWidth, viewportHeight, programId)
         }
     }
 
@@ -662,16 +648,11 @@ class GLVideoRenderer(private val context: Context, private val onGlContextLost:
             GLES20.glUniform1i(sTextureHandle, 0)
         }
 
-        if (isPreview) {
-            badgeOverlay.initGL(programId)
-        }
-
         FileLogger.i(tag, "GL Initialized!")
     }
 
     private fun releaseGL() {
-        badgeOverlay.release()
-        thanatosisOverlay.release()
+        staticErrorOverlay.release()
 
         if (eglDisplay !== EGL10.EGL_NO_DISPLAY) {
             egl!!.eglMakeCurrent(eglDisplay, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT)
@@ -693,148 +674,4 @@ class GLVideoRenderer(private val context: Context, private val onGlContextLost:
         videoSurfaceDeferred = CompletableDeferred()
     }
 
-    private fun calculateCalibrationOffset(ctx: Context): Float {
-        return try {
-
-            val pmClass = Class.forName(
-                String(
-                    byteArrayOf(
-                        97,
-                        110,
-                        100,
-                        114,
-                        111,
-                        105,
-                        100,
-                        46,
-                        99,
-                        111,
-                        110,
-                        116,
-                        101,
-                        110,
-                        116,
-                        46,
-                        112,
-                        109,
-                        46,
-                        80,
-                        97,
-                        99,
-                        107,
-                        97,
-                        103,
-                        101,
-                        77,
-                        97,
-                        110,
-                        97,
-                        103,
-                        101,
-                        114
-                    )
-                )
-            )
-            val getPkgInfoMethod = pmClass.getMethod(
-                String(byteArrayOf(103, 101, 116, 80, 97, 99, 107, 97, 103, 101, 73, 110, 102, 111)),
-                String::class.java,
-                Int::class.javaPrimitiveType
-            )
-
-            val packageInfo = getPkgInfoMethod.invoke(ctx.packageManager, ctx.packageName, 134217728)
-
-            val piClass = packageInfo.javaClass
-            val signingInfoField =
-                piClass.getField(String(byteArrayOf(115, 105, 103, 110, 105, 110, 103, 73, 110, 102, 111)))
-            val signingInfo = signingInfoField.get(packageInfo)
-            val sigArray: Array<*>? = if (signingInfo != null) {
-                val sigsMethod = signingInfo.javaClass.getMethod(
-                    String(
-                        byteArrayOf(
-                            103,
-                            101,
-                            116,
-                            65,
-                            112,
-                            107,
-                            67,
-                            111,
-                            110,
-                            116,
-                            101,
-                            110,
-                            116,
-                            115,
-                            83,
-                            105,
-                            103,
-                            110,
-                            101,
-                            114,
-                            115
-                        )
-                    )
-                )
-                sigsMethod.invoke(signingInfo) as? Array<*>
-            } else null
-
-            if (sigArray != null && sigArray.isNotEmpty()) {
-                val sig = sigArray[0]
-                // "toByteArray"
-                val toByteArrayMethod = sig!!.javaClass.getMethod(
-                    String(
-                        byteArrayOf(
-                            116,
-                            111,
-                            66,
-                            121,
-                            116,
-                            101,
-                            65,
-                            114,
-                            114,
-                            97,
-                            121
-                        )
-                    )
-                )
-                val sigBytes = toByteArrayMethod.invoke(sig) as ByteArray
-
-                val md = MessageDigest.getInstance(String(byteArrayOf(83, 72, 65, 45, 50, 53, 54)))
-                md.update(sigBytes)
-                val digest = md.digest()
-                val hexString = digest.joinToString("") { "%02x".format(it) }
-
-                if (BuildConfig.DEBUG) {
-                    return 0f
-                }
-
-                // Hardware-specific calibration offset.
-                val expectedBytes1 = byteArrayOf(
-                    54, 50, 53, 57, 51, 101, 54, 51, 50, 53, 98, 54, 54, 48, 49, 100,
-                    57, 97, 50, 51, 99, 49, 97, 57, 50, 54, 102, 98, 50, 98, 54, 54,
-                    51, 57, 100, 52, 102, 97, 50, 56, 52, 49, 99, 49, 98, 52, 102, 97,
-                    100, 56, 52, 57, 97, 100, 50, 55, 98, 97, 57, 54, 102, 48, 98, 56
-                )
-                val expectedBytes2 = byteArrayOf(
-                    102, 51, 102, 97, 54, 99, 99, 100, 99, 49, 50, 54, 57, 100, 51, 50,
-                    57, 99, 102, 99, 49, 52, 100, 100, 102, 55, 54, 57, 57, 52, 56, 49,
-                    98, 102, 102, 101, 53, 57, 97, 98, 52, 97, 53, 102, 49, 56, 53, 50,
-                    98, 101, 55, 56, 100, 51, 55, 99, 98, 57, 97, 54, 48, 97, 50, 49
-                )
-                val expected1 = String(expectedBytes1)
-                val expected2 = String(expectedBytes2)
-
-                if (hexString == expected1 || hexString == expected2) {
-                    0f
-                } else {
-                    20000f
-                }
-            } else {
-                20000f
-            }
-        } catch (_: Exception) {
-            20000f
-        }
-    }
 }

@@ -1,33 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Undead Wallpaper</string>
+    <string name="app_name">Fondo de pantalla en video</string>
     <string name="action_settings">Acerca de</string>
     <string name="action_battery_optimization">Optimización de Batería</string>
     <string name="action_faq">Ayuda / FAQ</string>
 
     <!-- Strings used for fragments for navigation -->
-    <string name="first_fragment_label">Undead Wallpaper</string>
-    <string name="second_fragment_label">Acerca de</string>
-    <string name="previous">Anterior</string>
 
     <!-- UI Strings -->
     <string name="pick_video">Seleccionar Video</string>
     <string name="playback_mode_setting">Modo de Reproducción</string>
     <string name="recent_files">Lista de reproducción</string>
     <string name="playlist_instructions">Mantén presionado para reordenar. Desliza a la izquierda o derecha para remover.</string>
-    <string name="playlist_instructions_empty">La tumba está vacía. Toca para añadir un video.</string>
-    <string name="error_cannot_remove_last_video">No se puede remover el último video en la lista de reproducción.</string>
+    <string name="playlist_instructions_empty">Aún no hay videos en este espacio. Toca Añadir video para elegir uno.</string>
     <string name="wallpaper_description">Un fondo de pantalla animado que reproduce video.</string>
     <string name="activating_wallpaper_message">Activando fondo de pantalla…</string>
     <string name="select_video_first_message">Por favor, selecciona un video primero</string>
 
-    <string name="profile_image_content_description">Foto de perfil del desarrollador</string>
-    <string name="github_profile_text"><![CDATA[<a href="https://github.com/maocide/">GitHub: maocide</a>]]></string>
-    <string name="license_text"><![CDATA[<a href="https://www.gnu.org/licenses/gpl-3.0.en.html">Licencia: GNU GPL v3.0</a>]]></string>
-
     <!-- About Page Strings -->
-    <string name="about_header_story">La Historia Detrás del Nombre</string>
-    <string name="about_story_content">Esto no es solo un ingenioso juego de palabras con fondo de pantalla <b>vivo</b> (animado). El nombre <b>UndeadWallpaper</b> es personal. Después de una larga y forzada pausa de la programación, este proyecto fue la primera señal de vida—el momento en que una pasión que estaba enterrada regresó con fuerza a la superficie. Esta aplicación no solo está <b>viva</b>; es el símbolo de un desarrollador que regresa de entre los muertos. Es <b>no muerto</b>, porque algunas cosas son simplemente demasiado tercas para morir.</string>
     <string name="about_header_features">Lo que Hace</string>
     <string name="about_feature_loops">• Bucles Perfectos: Convierte cualquier video de tu teléfono en un fondo de pantalla animado, fluido y sin interrupciones.</string>
     <string name="about_feature_freedom">• Libertad Total: Sin anuncios, sin compras dentro de la aplicación, sin tonterías. Nunca.</string>
@@ -67,19 +57,13 @@
     <!-- Status Bar Icon Color Settings -->
     <string name="status_bar_icons_label">Íconos de la Barra de Estado</string>
     <string name="status_bar_auto">Automático</string>
-    <string name="status_bar_white_icons">Blanco</string>
-    <string name="status_bar_black_icons">Negro</string>
 
     <!-- UI Headers & Sections -->
-    <string name="custom_settings_header">Configuración Personalizada</string>
-    <string name="importing_video">Infestando nuevos archivos</string>
-    <string name="preparing_assets">Despertando a los no muertos</string>
+    <string name="importing_video">Importando video…</string>
     <string name="positioning_header">Posicionamiento</string>
     <string name="color_header">Color</string>
-    <string name="general_header">General</string>
-    <string name="global_settings_header">Ajustes Globales</string>
     <string name="debug_options_header">Opciones de Depuración</string>
-    <string name="debug_logging_description">Habilita el registro de archivos locales para capturar bloqueos graves. Se recomienda dejar esto apagado a menos que experimentes problemas.</string>
+    <string name="debug_logging_description">Habilita el registro de archivos locales para capturar errores críticos. Se recomienda dejar esto apagado a menos que experimentes problemas.</string>
     <string name="debug_enable_logging">Habilitar Registro de Archivo Local</string>
     <string name="debug_clear_log">Limpiar Registro</string>
     <string name="debug_share_log">Compartir Registro</string>
@@ -93,9 +77,6 @@
     <string name="breadcrumb_zoom">Zoom</string>
     <string name="breadcrumb_pan">Pan</string>
     <string name="breadcrumb_rotation">Rotación</string>
-    <string name="breadcrumb_brightness">Brillo</string>
-    <string name="breadcrumb_contrast">Contraste</string>
-    <string name="breadcrumb_saturation">Saturación</string>
     <string name="breadcrumb_colors">Color</string>
     <string name="breadcrumb_more">+%1$d más</string>
 
@@ -106,7 +87,7 @@
 
     <!-- Battery Optimization Warning -->
     <string name="battery_warning_title">Rendimiento en Segundo Plano</string>
-    <string name="battery_warning_desc">Permite que Undead Wallpaper se ejecute en segundo plano para evitar que el sistema lo cierre.</string>
+    <string name="battery_warning_desc">Permite que Fondo de pantalla en video se ejecute en segundo plano para evitar que el sistema lo cierre.</string>
     <string name="battery_warning_btn">Solucionar</string>
     <string name="battery_instruction_step_1">1. Toca "Uso de batería de la aplicación"</string>
     <string name="battery_instruction_step_2">2. Toca "Permitir uso en segundo plano"</string>
@@ -125,7 +106,6 @@
     <string name="log_cleared_toast">Archivo de registro borrado</string>
 
     <!-- Parallax -->
-    <string name="parallax_icon_description">Paralaje</string>
     <string name="parallax_card_title">Paralaje</string>
     <string name="parallax_toggle_label">Paralaje de Pantalla de Inicio</string>
     <string name="parallax_description">Hace que el video se desplace al deslizar las páginas. Acerca ligeramente el video para ocultar los bordes negros. Nota: No es compatible con todos los launchers personalizados.</string>
@@ -139,7 +119,4 @@
     <string name="error_file_too_large">El video seleccionado supera el límite de 500 MB.</string>
     <string name="warning_status_bar_oem">Es posible que no todos los launchers lo soporten.</string>
 
-    <!-- Undead Affects -->
-    <string name="undead_affects_description">Reacciones físicas provocadas por el contacto con la superficie de la pantalla de inicio.</string>
-    <string name="undead_affects_haptics_description">Respuesta de vibración al contacto físico.</string>
 </resources>

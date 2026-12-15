@@ -4,22 +4,28 @@ import org.maocide.undeadwallpaper.BuildConfig
 
 import org.maocide.undeadwallpaper.data.PlaylistManager
 import org.maocide.undeadwallpaper.data.PreferencesManager
+import org.maocide.undeadwallpaper.data.SlotResolver
 import org.maocide.undeadwallpaper.model.PlaybackMode
+import org.maocide.undeadwallpaper.model.SlotTarget
+import org.maocide.undeadwallpaper.model.UiModeKind
+import org.maocide.undeadwallpaper.model.WallpaperSlot
 import org.maocide.undeadwallpaper.model.ScalingMode
 import org.maocide.undeadwallpaper.model.StartTime
 import org.maocide.undeadwallpaper.model.StatusBarColor
 import org.maocide.undeadwallpaper.utils.FileLogger
 import org.maocide.undeadwallpaper.utils.HapticHelper
 
+import android.app.KeyguardManager
 import android.app.WallpaperColors
+import android.app.WallpaperManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -41,8 +47,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.RawResourceDataSource
-import org.maocide.undeadwallpaper.R
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -69,8 +73,22 @@ import kotlin.random.Random
 
 class UndeadWallpaperService : WallpaperService() {
 
+    // The currently created engine (home, lock and preview engines are
+    // separate instances over time; only one is forwarded config changes).
+    private var activeEngine: MyWallpaperEngine? = null
+
+    private enum class RefreshOutcome { RELOAD_REQUESTED, REFRESHED_ONLY, EMPTY_BLACK, PENDING_INIT, NO_CHANGE }
+
     override fun onCreateEngine(): Engine {
-        return MyWallpaperEngine()
+        val engine = MyWallpaperEngine()
+        activeEngine = engine
+        return engine
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Light/dark appearance flipped: re-resolve the slot for this engine.
+        activeEngine?.handleConfigurationChanged(newConfig)
     }
 
 
@@ -84,79 +102,48 @@ class UndeadWallpaperService : WallpaperService() {
         private lateinit var currentScalingMode: ScalingMode
 
         private val wallpaperPlayer = WallpaperPlayer(baseContext, this)
-        private val fsm = EngineFSM(baseContext)
+        private val fsm = EngineFSM()
 
         private fun processEvent(event: EngineEvent) {
             val effect = fsm.transition(event)
             when (effect) {
                 is EngineEffect.StartInitialization -> {
-                    renderer?.setThanatosisZeroDecoder(false)
+                    renderer?.setErrorFallback(false)
                     initializePlayer(effect.lumaScale)
                 }
 
                 is EngineEffect.ApplyPlayWhenReady -> wallpaperPlayer.setPlayWhenReadyAsync(effect.play)
-                is EngineEffect.StartThanatosis -> handleThanatosis(effect.cause, effect.isZeroDecoder)
+                is EngineEffect.StartErrorFallback -> handleErrorFallback(effect.cause, effect.isZeroDecoder)
                 is EngineEffect.StartRelease -> {
-                    renderer?.setThanatosisZeroDecoder(false)
+                    renderer?.setErrorFallback(false)
                     releasePlayer()
                 }
 
                 is EngineEffect.None -> { /* no-op */
                 }
             }
+            // A slot change latched while Initializing is applied now that a
+            // stable player exists (or has been released).
+            if (event is EngineEvent.InitializationComplete && pendingSlotChange) {
+                pendingSlotChange = false
+                refreshResolvedSlot("pendingAfterInit")
+            }
         }
 
-        @OptIn(UnstableApi::class)
-        private fun handleThanatosis(cause: String, isZeroDecoder: Boolean) {
-            FileLogger.e(TAG, "Entering THANATOSIS (Apparent Death). Cause: $cause, ZeroDecoder: $isZeroDecoder")
+        /**
+         * Neutral static error screen: release the player (returning decoders
+         * to the OS) and let the GL renderer draw the static error frame.
+         * No bundled media asset is played in the error state.
+         */
+        private fun handleErrorFallback(cause: String, isZeroDecoder: Boolean) {
+            FileLogger.e(TAG, "Entering error fallback. Cause: $cause, ZeroDecoder: $isZeroDecoder")
 
             playbackWatchdog.stop()
             gestureManager.destroy()
 
-            if (isZeroDecoder || wallpaperPlayer.getPlayerInstance() == null) {
-                // Type B: Hardware decoders starved or player instance missing.
-                // Release WallpaperPlayer to return VPU decoders to the OS and render static WebP texture directly via GL.
-                wallpaperPlayer.releaseAsync()
-                renderer?.setThanatosisZeroDecoder(true)
-            } else {
-                // Type A: Media/container corruption with healthy VPU.
-                // Reset renderer transforms so CRT static loop fills the screen cleanly.
-                renderer?.setThanatosisZeroDecoder(false)
-                renderer?.publishTransforms(
-                    scalingMode = ScalingMode.FILL,
-                    translateX = 0f,
-                    translateY = 0f,
-                    zoom = 1.0f,
-                    rotation = 0f,
-                    brightness = 0f,
-                    contrast = 1.0f,
-                    saturation = 1.0f,
-                    flipHorizontal = false,
-                    flipVertical = false
-                )
-
-                // Loop raw thanatosis_static.mp4 directly via ExoPlayer without disk allocation.
-                val thanatosisUri = RawResourceDataSource.buildRawResourceUri(R.raw.thanatosis_static)
-                loadedVideoUriString = thanatosisUri.toString()
-
-                serviceScope.launch {
-                    wallpaperPlayer.setPlayWhenReadyAsync(false)
-
-                    val dataSourceFactory = DefaultDataSource.Factory(baseContext)
-                    val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory)
-                    val mediaItem = MediaItem.Builder()
-                        .setUri(thanatosisUri)
-                        .setMediaId(thanatosisUri.toString())
-                        .build()
-                    val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
-
-                    wallpaperPlayer.setRepeatModeAsync(Player.REPEAT_MODE_ALL)
-                    wallpaperPlayer.setMediaSourcesAsync(listOf(mediaSource))
-                    wallpaperPlayer.seekToAsync(0, 0L)
-                    wallpaperPlayer.prepareAsync()
-                    wallpaperPlayer.setPlayWhenReadyAsync(isVisible)
-                }
-            }
+            wallpaperPlayer.releaseAsync()
+            renderer?.setIsTransitioning(false)
+            renderer?.setErrorFallback(true)
         }
 
         private var surfaceHolder: SurfaceHolder? = null
@@ -170,6 +157,20 @@ class UndeadWallpaperService : WallpaperService() {
 
         private var loadedVideoUriString = ""
         private var hasPlaybackCompleted = false
+
+        // --- 4-slot resolution state ---
+        /** Slot currently requested (target x mode), before fallback. */
+        private var requestedSlot: WallpaperSlot? = null
+        /** Slot [SlotResolver] currently resolves to for this engine (may be a fallback). */
+        private var resolvedSlot: WallpaperSlot? = null
+        /** Slot whose video is actually loaded in the player. */
+        private var loadedSlot: WallpaperSlot? = null
+        /** A slot change arrived while Initializing; re-evaluated on InitializationComplete. */
+        private var pendingSlotChange = false
+        /** Last flags reported by [Engine.getWallpaperFlags]. */
+        private var wallpaperFlags: Int = 0
+        /** Latched target for shared (HOME+LOCK) engines while not visible. */
+        private var lastKnownTarget: SlotTarget = SlotTarget.HOME
 
         private var renderer: GLVideoRenderer? = null
 
@@ -230,14 +231,20 @@ class UndeadWallpaperService : WallpaperService() {
          * Retrieves VideoSettings for the provided uri String.
          * @param uriString the uri string of the video to get settings from.
          */
+        /** The slot this engine's playback/settings currently belong to. */
+        private fun playbackSlot(): WallpaperSlot =
+            loadedSlot ?: resolvedSlot ?: WallpaperSlot.HOME_LIGHT
+
         private fun getSettingsForUri(uriString: String): VideoSettings {
             val fileName = uriString.toUri().lastPathSegment ?: ""
-            return prefs.getVideoSettings(fileName)
+            return prefs.getVideoSettings(playbackSlot(), fileName)
         }
 
         private fun updateActiveVideoState(newUriString: String) {
             loadedVideoUriString = newUriString
-            prefs.saveActiveVideoUri(newUriString)
+            val slot = playbackSlot()
+            loadedSlot = slot
+            prefs.saveActiveVideoUri(slot, newUriString)
         }
 
         private fun updateTouchListeningState() {
@@ -262,11 +269,12 @@ class UndeadWallpaperService : WallpaperService() {
 
             val mediaUri = getMediaUri() ?: return
 
-            val playlistUris = playlistManager.getPlaylistUris()
+            val slot = playbackSlot()
+            val playlistUris = playlistManager.getPlaylistUris(slot)
 
             // Hybrid Gapless Batching:
             // Fetch the chunk of consecutive URIs that share identical visual settings.
-            val chunkUris = playlistManager.getGaplessChunkUris(loadedVideoUriString, currentPlaybackMode, playlistUris)
+            val chunkUris = playlistManager.getGaplessChunkUris(loadedVideoUriString, currentPlaybackMode, playlistUris, slot)
 
             // If the chunk is empty for some reason, fallback to the single mediaUri
             val urisToLoad = if (chunkUris.isNotEmpty()) chunkUris else listOf(loadedVideoUriString)
@@ -313,22 +321,61 @@ class UndeadWallpaperService : WallpaperService() {
         }
 
 
+        /**
+         * Home, lock and preview engines coexist: an engine only reacts to
+         * slot events for the slot it requested, resolved to, or loaded.
+         */
+        private fun eventAppliesToThisEngine(slot: WallpaperSlot): Boolean =
+            slot == requestedSlot || slot == resolvedSlot || slot == loadedSlot
+
+        /**
+         * After a refresh that did not itself start (or latch) an init, make
+         * sure a player exists when there is a resolved video but the FSM is
+         * in a non-playing state.
+         */
+        private fun ensurePlayingAfterRefresh(outcome: RefreshOutcome) {
+            if (outcome == RefreshOutcome.RELOAD_REQUESTED ||
+                outcome == RefreshOutcome.PENDING_INIT ||
+                outcome == RefreshOutcome.EMPTY_BLACK
+            ) {
+                return
+            }
+            if (resolvedSlot != null && fsm.state !is EngineState.Initializing && fsm.state !is EngineState.Ready) {
+                processEvent(EngineEvent.InitializeRequested)
+            }
+        }
+
         // Listen for internal configuration & playback events securely in-process
         private fun observeWallpaperEvents() {
             serviceScope.launch {
                 WallpaperEventBus.events.collect { event ->
                     when (event) {
-                        is WallpaperEvent.VideoUriChanged -> {
-                            FileLogger.i(TAG, "Event received: Video uri changed, full re-initialization requested.")
+                        is WallpaperEvent.SlotVideoChanged -> {
+                            if (!eventAppliesToThisEngine(event.slot)) {
+                                FileLogger.d(TAG, "Ignoring SlotVideoChanged for ${event.slot} (this engine: requested=$requestedSlot resolved=$resolvedSlot loaded=$loadedSlot)")
+                                return@collect
+                            }
+                            FileLogger.i(TAG, "Event received: Slot video changed for ${event.slot}, re-resolving.")
                             resetPlaybackTimeline()
-                            processEvent(EngineEvent.InitializeRequested) // force Reinit
+                            loadedVideoUriString = ""
+                            val outcome = refreshResolvedSlot("SlotVideoChanged")
+                            ensurePlayingAfterRefresh(outcome)
                             notifyColorsChanged()
                         }
 
-                        is WallpaperEvent.PlaybackModeChanged -> {
-                            FileLogger.i(TAG, "Event received: Playback mode change, full re-initialization requested.")
-                            resetPlaybackTimeline()
-                            processEvent(EngineEvent.InitializeRequested) // force Reinit
+                        is WallpaperEvent.SlotPlaybackModeChanged -> {
+                            if (!eventAppliesToThisEngine(event.slot)) {
+                                FileLogger.d(TAG, "Ignoring SlotPlaybackModeChanged for ${event.slot}")
+                                return@collect
+                            }
+                            FileLogger.i(TAG, "Event received: Playback mode changed for ${event.slot}, full re-initialization requested.")
+                            if (fsm.state is EngineState.Initializing) {
+                                pendingSlotChange = true
+                            } else {
+                                resetPlaybackTimeline()
+                                resolvedSlot?.let { currentPlaybackMode = prefs.getSlotPlaybackMode(it) }
+                                processEvent(EngineEvent.InitializeRequested) // force Reinit
+                            }
                         }
 
                         is WallpaperEvent.StatusBarColorChanged -> {
@@ -337,16 +384,25 @@ class UndeadWallpaperService : WallpaperService() {
                         }
 
                         is WallpaperEvent.PlaylistReordered -> {
-                            FileLogger.i(TAG, "Event received: Playlist reordered. Syncing ExoPlayer timeline.")
-                            if (fsm.state is EngineState.Ready) {
+                            FileLogger.i(TAG, "Event received: Playlist reordered for ${event.slot}. Syncing ExoPlayer timeline.")
+                            // A reorder/removal may change which slot resolves; re-evaluate first.
+                            val outcome = refreshResolvedSlot("PlaylistReordered")
+                            if (outcome == RefreshOutcome.NO_CHANGE &&
+                                fsm.state is EngineState.Ready &&
+                                eventAppliesToThisEngine(event.slot)
+                            ) {
                                 bindPlaylistToPlayer(keepCurrentPlayback = true)
                             }
                         }
 
                         is WallpaperEvent.VideoSettingsChanged -> {
+                            if (!eventAppliesToThisEngine(event.slot)) {
+                                FileLogger.d(TAG, "Ignoring VideoSettingsChanged for ${event.fileName} in ${event.slot}")
+                                return@collect
+                            }
                             FileLogger.i(
                                 TAG,
-                                "Event received: Video settings changed for ${event.fileName}"
+                                "Event received: Video settings changed for ${event.fileName} in ${event.slot}"
                             )
                             if (currentPlaybackMode == PlaybackMode.LOOP_ALL || currentPlaybackMode == PlaybackMode.SHUFFLE) {
                                 resetPlaybackTimeline()
@@ -386,8 +442,39 @@ class UndeadWallpaperService : WallpaperService() {
                         TAG,
                         "Broadcast received: User Unlocked. Initializing player safely and restoring colors."
                     )
-                    processEvent(EngineEvent.InitializeRequested)
+                    // Credential storage is available now; deferred logger init becomes possible.
+                    FileLogger.init(baseContext)
+                    val outcome = refreshResolvedSlot("userUnlocked")
+                    ensurePlayingAfterRefresh(outcome)
                     notifyColorsChanged()
+                }
+            }
+        }
+
+        /**
+         * System state relevant to slot resolution for shared HOME+LOCK engines
+         * and to light/dark mode flips.
+         */
+        private val systemStateReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_USER_PRESENT -> {
+                        // Device unlocked/unlocked past keyguard: we are on Home (or preview).
+                        lastKnownTarget = SlotTarget.HOME
+                        FileLogger.i(TAG, "Broadcast received: USER_PRESENT. Re-resolving slot.")
+                        val outcome = refreshResolvedSlot("userPresent")
+                        ensurePlayingAfterRefresh(outcome)
+                    }
+                    Intent.ACTION_SCREEN_OFF -> {
+                        // Latch the target sampled now; visibility(true) re-checks keyguard.
+                        lastKnownTarget = if (isKeyguardLockedNow()) SlotTarget.LOCK else lastKnownTarget
+                        FileLogger.i(TAG, "Broadcast received: SCREEN_OFF. Latched target=$lastKnownTarget")
+                    }
+                    Intent.ACTION_CONFIGURATION_CHANGED -> {
+                        FileLogger.i(TAG, "Broadcast received: CONFIGURATION_CHANGED. Re-resolving slot.")
+                        val outcome = refreshResolvedSlot("configurationChangedReceiver")
+                        ensurePlayingAfterRefresh(outcome)
+                    }
                 }
             }
         }
@@ -399,7 +486,7 @@ class UndeadWallpaperService : WallpaperService() {
             if (fsm.state !is EngineState.Ready) return
 
             serviceScope.launch {
-                val nextUriString = playlistManager.getNextUri(loadedVideoUriString, currentPlaybackMode)
+                val nextUriString = playlistManager.getNextUri(loadedVideoUriString, currentPlaybackMode, playbackSlot())
 
                 if (nextUriString == null) {
                     FileLogger.w(TAG, "Transition aborted: Next URI is null.")
@@ -474,11 +561,11 @@ class UndeadWallpaperService : WallpaperService() {
             renderer?.setIsTransitioning(false)
 
             // Check if the file vanished (unlinked from disk, deleted, or path missing).
-            // Do NOT silently return here — a missing video file must enter Thanatosis (apparent death)
+            // Do NOT silently return here — a missing video file must enter the error fallback
             // instead of stalling ExoPlayer and freezing on the last decoded frame!
             if (error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) {
-                FileLogger.w(TAG, "Active video unlinked or missing (IO_FILE_NOT_FOUND). Entering Thanatosis.")
-                processEvent(EngineEvent.EnterThanatosis(error.errorCodeName, isZeroDecoder = false))
+                FileLogger.w(TAG, "Active video unlinked or missing (IO_FILE_NOT_FOUND). Entering ErrorFallback.")
+                processEvent(EngineEvent.EnterErrorFallback(error.errorCodeName, isZeroDecoder = false))
                 return
             }
 
@@ -500,20 +587,20 @@ class UndeadWallpaperService : WallpaperService() {
                     error.errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED
 
             if (isDecoderError) {
-                if (fsm.state is EngineState.Thanatosis) {
-                    // Decoder failed even on the fallback asset! Elevate to Type B Zero-Decoder!
-                    processEvent(EngineEvent.EnterThanatosis(error.errorCodeName, isZeroDecoder = true))
+                if (fsm.state is EngineState.ErrorFallback) {
+                    // Decoder failed even in the error fallback! Elevate to zero-decoder!
+                    processEvent(EngineEvent.EnterErrorFallback(error.errorCodeName, isZeroDecoder = true))
                 } else if (isVisible) {
                     processEvent(EngineEvent.InitializeRequested)
                 }
             } else {
                 // Non-decoder error (corrupted media, missing file, etc.)
-                if (fsm.state is EngineState.Thanatosis) {
-                    // Non-decoder error occurred while already in Thanatosis; escalate to Type B static texture
-                    processEvent(EngineEvent.EnterThanatosis(error.errorCodeName, isZeroDecoder = true))
+                if (fsm.state is EngineState.ErrorFallback) {
+                    // Non-decoder error occurred while already in ErrorFallback; escalate to zero-decoder static texture
+                    processEvent(EngineEvent.EnterErrorFallback(error.errorCodeName, isZeroDecoder = true))
                 } else {
-                    // Enter Type A Thanatosis!
-                    processEvent(EngineEvent.EnterThanatosis(error.errorCodeName, isZeroDecoder = false))
+                    // Enter media error fallback!
+                    processEvent(EngineEvent.EnterErrorFallback(error.errorCodeName, isZeroDecoder = false))
                 }
             }
         }
@@ -617,6 +704,18 @@ class UndeadWallpaperService : WallpaperService() {
             renderer?.setParallaxOffset(shiftX)
         }
 
+        /**
+         * Emits the terminal ReleaseRequested event for a failed setup coroutine,
+         * but only when this coroutine is still the registered setup job (a
+         * superseding init must not be torn down by its cancelled predecessor).
+         */
+        private suspend fun emitTerminalReleaseIfCurrentSetupJob() {
+            val currentJob = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
+            if (playerSetupJob === currentJob) {
+                processEvent(EngineEvent.ReleaseRequested)
+            }
+        }
+
         @OptIn(UnstableApi::class)
         private fun initializePlayer(lumaScale: Float) {
             this.activeLumaScale = lumaScale
@@ -627,6 +726,8 @@ class UndeadWallpaperService : WallpaperService() {
             val userManager = getSystemService(Context.USER_SERVICE) as UserManager
             if (!userManager.isUserUnlocked) {
                 FileLogger.w(TAG, "Phone is locked (Direct Boot). Aborting player initialization.")
+                // Terminal FSM event: never strand the engine in Initializing.
+                processEvent(EngineEvent.ReleaseRequested)
                 return
             }
 
@@ -650,27 +751,34 @@ class UndeadWallpaperService : WallpaperService() {
             if (holder == null) {
                 renderer?.setIsTransitioning(false)
                 FileLogger.w(TAG, "Cannot initialize player: surface is not ready.")
+                processEvent(EngineEvent.ReleaseRequested)
                 return
             }
 
             FileLogger.i(TAG, "Initializing ExoPlayer...")
 
-            // Load prefs
-            currentPlaybackMode = prefs.getPlaybackMode()
+            // Resolve the slot for this engine right now (target x mode -> fallback chain).
+            val resolved = computeAndLatchResolution()
+            loadedSlot = resolved
+            currentPlaybackMode = resolved?.let { prefs.getSlotPlaybackMode(it) } ?: PlaybackMode.LOOP
 
             hasPlaybackCompleted = false
 
-            val mediaUri = getMediaUri()
+            val mediaUri = resolved?.let { getMediaUriForSlot(it) }
             loadedVideoUriString = mediaUri?.toString() ?: ""
 
             if (mediaUri == null) {
+                // No slot has any video: clean neutral black frame, no error loop.
                 renderer?.setIsTransitioning(false)
-                FileLogger.e(TAG, "Media URI is null, cannot play video.")
+                renderer?.setErrorFallback(false)
+                renderer?.requestRender()
+                FileLogger.i(TAG, "No video resolved for any slot; showing empty black frame.")
+                processEvent(EngineEvent.ReleaseRequested)
                 return
             }
 
             val fileName = mediaUri.lastPathSegment ?: ""
-            val activeSettings = prefs.getVideoSettings(fileName)
+            val activeSettings = prefs.getVideoSettings(playbackSlot(), fileName)
 
             FileLogger.i(TAG, "Initializing ExoPlayer...")
             val isPreview = this.isPreview
@@ -686,7 +794,7 @@ class UndeadWallpaperService : WallpaperService() {
                 }
                 isScalingModeSet = false
 
-                val playlistSettings = prefs.getPlaylistSettings()
+                val playlistSettings = prefs.getPlaylistSettings(playbackSlot())
                 val bufferConfig = BufferPolicyCalculator.compute(
                     playbackMode = currentPlaybackMode,
                     activeVideo = activeSettings,
@@ -696,6 +804,7 @@ class UndeadWallpaperService : WallpaperService() {
                 wallpaperPlayer.initializeAsync(null, currentPlaybackMode, bufferConfig).join()
                 if (wallpaperPlayer.getPlayerInstance() == null) {
                     renderer?.setIsTransitioning(false)
+                    emitTerminalReleaseIfCurrentSetupJob()
                     return@launch
                 }
 
@@ -735,6 +844,7 @@ class UndeadWallpaperService : WallpaperService() {
                 // If this job was cancelled, video switch or anything, STOP.
                 if (!isActive) {
                     renderer?.setIsTransitioning(false)
+                    emitTerminalReleaseIfCurrentSetupJob()
                     return@launch
                 }
 
@@ -742,6 +852,7 @@ class UndeadWallpaperService : WallpaperService() {
                 if (fsm.state !is EngineState.Initializing || surfaceHolder == null || surfaceHolder?.surface == null || !surfaceHolder?.surface?.isValid!!) {
                     FileLogger.w(TAG, "Engine destroyed or surface invalid before player setup completed. Aborting.")
                     renderer?.setIsTransitioning(false)
+                    emitTerminalReleaseIfCurrentSetupJob()
                     return@launch
                 }
 
@@ -764,9 +875,11 @@ class UndeadWallpaperService : WallpaperService() {
                             TAG,
                             "Surface became invalid before player setup finished. Aborting setVideoSurface."
                         )
+                        emitTerminalReleaseIfCurrentSetupJob()
                     }
                 } else {
                     renderer?.setIsTransitioning(false)
+                    emitTerminalReleaseIfCurrentSetupJob()
                 }
             }
         }
@@ -814,20 +927,173 @@ class UndeadWallpaperService : WallpaperService() {
             }
         }
 
-        private fun getMediaUri(): Uri? {
-            val uriString = prefs.getActiveVideoUri()
+        // -------------------------------------------------------------------------------------
+        // 4-slot resolution: target/mode detection + SlotResolver fallback chain
+        // -------------------------------------------------------------------------------------
 
-            return if (uriString.isNullOrEmpty()) {
-                FileLogger.w(TAG, "Video URI is null or empty.")
-                null
-            } else {
-                if (BuildConfig.DEBUG) {
-                    FileLogger.i(TAG, "Found URI: $uriString")
-                } else {
-                    FileLogger.i(TAG, "Found URI in preferences")
-                }
-                uriString.toUri()
+        private fun isUserUnlockedNow(): Boolean = try {
+            (getSystemService(Context.USER_SERVICE) as? UserManager)?.isUserUnlocked ?: true
+        } catch (_: Exception) {
+            true
+        }
+
+        private fun isKeyguardLockedNow(): Boolean = try {
+            (getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked ?: false
+        } catch (_: Exception) {
+            false
+        }
+
+        /**
+         * Which surface this engine serves. Preview engines use the UI-set
+         * preview slot. Otherwise the wallpaper flags decide: FLAG_LOCK only
+         * is the lock screen, FLAG_SYSTEM only is home, and a shared
+         * (FLAG_SYSTEM | FLAG_LOCK) engine resolves dynamically via the
+         * keyguard state, latched while invisible.
+         */
+        private fun detectTarget(): SlotTarget {
+            if (isPreview) return prefs.getPreviewSlot().target
+
+            val flags = try {
+                getWallpaperFlags().also { wallpaperFlags = it }
+            } catch (_: Exception) {
+                wallpaperFlags
             }
+            val isSystem = flags and WallpaperManager.FLAG_SYSTEM != 0
+            val isLock = flags and WallpaperManager.FLAG_LOCK != 0
+            return when {
+                isLock && !isSystem -> SlotTarget.LOCK
+                isSystem && !isLock -> SlotTarget.HOME
+                isSystem && isLock -> {
+                    if (isVisible || isPreview) {
+                        lastKnownTarget = if (isKeyguardLockedNow()) SlotTarget.LOCK else SlotTarget.HOME
+                    }
+                    lastKnownTarget
+                }
+                else -> {
+                    // Flags not reported yet: fall back to keyguard sampling while visible.
+                    if (isVisible) {
+                        lastKnownTarget = if (isKeyguardLockedNow()) SlotTarget.LOCK else SlotTarget.HOME
+                    }
+                    lastKnownTarget
+                }
+            }
+        }
+
+        /** Light/dark mode from the display configuration. */
+        private fun detectMode(config: Configuration? = null): UiModeKind {
+            val configuration = config
+                ?: displayContext?.resources?.configuration
+                ?: baseContext.resources.configuration
+            return if ((configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) {
+                UiModeKind.DARK
+            } else {
+                UiModeKind.LIGHT
+            }
+        }
+
+        private fun requestedSlotNow(): WallpaperSlot {
+            if (isPreview) return prefs.getPreviewSlot()
+            return WallpaperSlot.of(detectTarget(), detectMode())
+        }
+
+        /**
+         * Recomputes requested/resolved slot (no playback side effects) and
+         * latches them. Returns the resolved slot, or null when every slot is empty.
+         */
+        private fun computeAndLatchResolution(): WallpaperSlot? {
+            val requested = requestedSlotNow()
+            requestedSlot = requested
+            val resolution = prefs.resolveSlot(requested.target, requested.mode)
+            resolvedSlot = resolution.resolvedSlot
+            resolution.resolvedSlot?.let { currentPlaybackMode = prefs.getSlotPlaybackMode(it) }
+            if (BuildConfig.DEBUG) {
+                FileLogger.d(TAG, "Slot resolution for $requested -> ${resolution.resolvedSlot} (${resolution.describe()})")
+            }
+            return resolution.resolvedSlot
+        }
+
+        /**
+         * Re-evaluates the resolved slot after a target/mode/flags/config change.
+         * Different video URI -> reload; same URI but different slot -> colors +
+         * renderer refresh only; Initializing -> latch [pendingSlotChange];
+         * no slot populated -> clean black frame (no crash, no error loop).
+         */
+        private fun refreshResolvedSlot(reason: String): RefreshOutcome {
+            if (!isUserUnlockedNow()) return RefreshOutcome.NO_CHANGE
+
+            val resolutionCreated = computeAndLatchResolution()
+            val resolved = resolutionCreated
+            if (resolved == null) {
+                pendingSlotChange = false
+                loadedSlot = null
+                loadedVideoUriString = ""
+                if (fsm.state is EngineState.Ready || fsm.state is EngineState.Initializing) {
+                    processEvent(EngineEvent.ReleaseRequested)
+                }
+                renderer?.setErrorFallback(false)
+                renderer?.requestRender()
+                FileLogger.i(TAG, "refreshResolvedSlot($reason): no slot has a video; empty black frame.")
+                notifyColorsChanged()
+                return RefreshOutcome.EMPTY_BLACK
+            }
+
+            if (fsm.state is EngineState.Initializing) {
+                pendingSlotChange = true
+                FileLogger.i(TAG, "refreshResolvedSlot($reason): initializing, latching pending slot change (resolved=$resolved).")
+                return RefreshOutcome.PENDING_INIT
+            }
+
+            val newUriString = getMediaUriForSlot(resolved)?.toString() ?: ""
+            return if (newUriString.isNotBlank() && newUriString != loadedVideoUriString) {
+                loadedSlot = resolved
+                if (prefs.getStartTime() == StartTime.RESTART) {
+                    resetPlaybackTimeline()
+                }
+                FileLogger.i(TAG, "refreshResolvedSlot($reason): resolved URI changed, reloading (slot=$resolved).")
+                processEvent(EngineEvent.InitializeRequested)
+                RefreshOutcome.RELOAD_REQUESTED
+            } else {
+                val slotChanged = loadedSlot != resolved
+                loadedSlot = resolved
+                if (slotChanged) {
+                    FileLogger.i(TAG, "refreshResolvedSlot($reason): same video, slot changed to $resolved; refreshing colors/transforms.")
+                    notifyColorsChanged()
+                    refreshRenderer()
+                }
+                if (slotChanged) RefreshOutcome.REFRESHED_ONLY else RefreshOutcome.NO_CHANGE
+            }
+        }
+
+        fun handleConfigurationChanged(newConfig: Configuration) {
+            FileLogger.i(TAG, "Configuration changed (mode=${detectMode(newConfig)}); re-resolving slot.")
+            val outcome = refreshResolvedSlot("configurationChanged")
+            ensurePlayingAfterRefresh(outcome)
+        }
+
+        override fun onWallpaperFlagsChanged(which: Int) {
+            super.onWallpaperFlagsChanged(which)
+            wallpaperFlags = try {
+                getWallpaperFlags()
+            } catch (_: Exception) {
+                wallpaperFlags
+            }
+            FileLogger.i(TAG, "onWallpaperFlagsChanged: which=$which flags=$wallpaperFlags isPreview=$isPreview")
+            val outcome = refreshResolvedSlot("wallpaperFlagsChanged")
+            ensurePlayingAfterRefresh(outcome)
+        }
+
+        private fun getMediaUriForSlot(slot: WallpaperSlot): Uri? {
+            prefs.getActiveVideoUri(slot)?.let { return it.toUri() }
+            val firstEntry = prefs.getPlaylistSettings(slot).firstOrNull() ?: return null
+            val videosDir = baseContext.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES)
+                ?.let { java.io.File(it, "videos") }
+            val file = if (videosDir != null) java.io.File(videosDir, firstEntry.fileName) else java.io.File(firstEntry.fileName)
+            return Uri.fromFile(file)
+        }
+
+        private fun getMediaUri(): Uri? {
+            val slot = resolvedSlot ?: computeAndLatchResolution() ?: return null
+            return getMediaUriForSlot(slot)
         }
 
         /**
@@ -835,7 +1101,7 @@ class UndeadWallpaperService : WallpaperService() {
          * This prevents a boot loop of the service crashing and restarting.
          */
         private fun handleCriticalError(reason: String) {
-            FileLogger.e(TAG, "CRITICAL ERROR: $reason. Entering Thanatosis (Type B Zero-Decoder).")
+            FileLogger.e(TAG, "CRITICAL ERROR: $reason. Entering zero-decoder error fallback.")
 
             if (BuildConfig.DEBUG) {
                 Handler(Looper.getMainLooper()).post {
@@ -843,11 +1109,11 @@ class UndeadWallpaperService : WallpaperService() {
                 }
             }
 
-            // Clear the Preference so it doesn't try to load again on restart
-            prefs.saveActiveVideoUri("")
+            // Clear this slot's active video so it doesn't reload on restart
+            prefs.saveActiveVideoUri(playbackSlot(), null)
 
-            // Transition FSM to Thanatosis (Type B: Hardware decoder starved)
-            processEvent(EngineEvent.EnterThanatosis(reason, isZeroDecoder = true))
+            // Transition FSM to the zero-decoder error fallback
+            processEvent(EngineEvent.EnterErrorFallback(reason, isZeroDecoder = true))
         }
 
 
@@ -902,6 +1168,11 @@ class UndeadWallpaperService : WallpaperService() {
             FileLogger.i(TAG, "onSurfaceDestroyed")
             playbackWatchdog.stop()
             processEvent(EngineEvent.ReleaseRequested)
+            // Full reset for the next surface: the GL fallback latch and any
+            // pending slot change must not leak into the next surface lifecycle.
+            useFallbackSurface = false
+            isScalingModeSet = false
+            pendingSlotChange = false
 
             // Synchronously detach surface from ExoPlayer before destroying GL renderer/context
             try {
@@ -942,6 +1213,14 @@ class UndeadWallpaperService : WallpaperService() {
             } catch (_: IllegalArgumentException) {
                 FileLogger.w(TAG, "Receiver was not registered, skipping unregister.")
             }
+            try {
+                unregisterReceiver(systemStateReceiver)
+            } catch (_: IllegalArgumentException) {
+                FileLogger.w(TAG, "System receiver was not registered, skipping unregister.")
+            }
+            if (activeEngine === this@MyWallpaperEngine) {
+                activeEngine = null
+            }
             serviceScope.cancel()
         }
 
@@ -956,8 +1235,15 @@ class UndeadWallpaperService : WallpaperService() {
 
             if (visible) {
                 renderer?.setIsPreview(this.isPreview)
+                // Re-check target (home/lock via keyguard) and mode (light/dark)
+                // every time this engine becomes visible.
+                val refreshOutcome = refreshResolvedSlot("visibilityChanged")
                 notifyColorsChanged()
-                val currentUriOnDisk = getMediaUri().toString()
+                if (refreshOutcome == RefreshOutcome.RELOAD_REQUESTED) {
+                    // initializePlayer feeds VisibilityChanged(true) on completion.
+                    return
+                }
+                val currentUriOnDisk = getMediaUri()?.toString() ?: ""
                 val isSurfaceDead = surfaceHolder?.surface?.isValid != true
                 var wasJustInitialized = false
 
@@ -1067,8 +1353,13 @@ class UndeadWallpaperService : WallpaperService() {
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
             FileLogger.i(TAG, "Engine onCreate")
-            if (prefs.isUndead()) {
-                FileLogger.i(TAG, "Brains and parts detected...")
+            if (isUserUnlockedNow()) {
+                FileLogger.init(baseContext)
+            }
+            wallpaperFlags = try {
+                getWallpaperFlags()
+            } catch (_: Exception) {
+                0
             }
 
             // Start listening for in-process UI configuration events
@@ -1082,18 +1373,32 @@ class UndeadWallpaperService : WallpaperService() {
                 intentFilter,
                 ContextCompat.RECEIVER_NOT_EXPORTED
             )
+
+            // Home/lock transitions (shared engine) + light/dark flips
+            val systemFilter = IntentFilter().apply {
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_CONFIGURATION_CHANGED)
+            }
+            ContextCompat.registerReceiver(
+                this@UndeadWallpaperService,
+                systemStateReceiver,
+                systemFilter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
         }
 
 
         private fun getCachedColorsForActiveVideo(): WallpaperColors? {
-            val anchorUriString = prefs.getAnchorVideoUri()
-            val activeUriString = prefs.getActiveVideoUri()
+            val slot = resolvedSlot ?: computeAndLatchResolution() ?: return null
+            val anchorUriString = prefs.getAnchorVideoUri(slot)
+            val activeUriString = prefs.getActiveVideoUri(slot)
 
             val primarySettings = anchorUriString?.let { uriStr ->
-                uriStr.toUri().lastPathSegment?.let { prefs.getVideoSettings(it) }
+                uriStr.toUri().lastPathSegment?.let { prefs.getVideoSettings(slot, it) }
             }
             val fallbackSettings = activeUriString?.let { uriStr ->
-                uriStr.toUri().lastPathSegment?.let { prefs.getVideoSettings(it) }
+                uriStr.toUri().lastPathSegment?.let { prefs.getVideoSettings(slot, it) }
             }
 
             val settings = if (primarySettings?.primaryColor != null) {
@@ -1120,8 +1425,17 @@ class UndeadWallpaperService : WallpaperService() {
         }
 
         override fun onComputeColors(): WallpaperColors? {
+            // The system may ask for colors after a light/dark flip without any
+            // visibility/config callback reaching this engine first. Re-check
+            // resolution (side-effect free here); a real change is applied via
+            // refreshResolvedSlot on the service scope to avoid re-entrant
+            // notifyColorsChanged loops.
+            val resolvedNow = computeAndLatchResolution()
+            if (resolvedNow != loadedSlot && fsm.state !is EngineState.Initializing) {
+                serviceScope.launch { refreshResolvedSlot("onComputeColors") }
+            }
             val mode = prefs.getStatusBarColor()
-            val cachedColors = getCachedColorsForActiveVideo() // Retrieve from model
+            val cachedColors = getCachedColorsForActiveVideo() // Retrieve from model for the resolved slot
 
             // AUTO MODE: Best case scenario.
             // Give the OS the real video colors and let it figure out the contrast.
@@ -1131,22 +1445,8 @@ class UndeadWallpaperService : WallpaperService() {
 
             val isLightText = (mode == StatusBarColor.LIGHT)
 
-            // SAMSUNG CASE
-            // Samsung ignores hints and averages colors. If a Samsung user forces a
-            // status bar color, we use the old trick (sacrificing Material You theming).
-            val isSamsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
-
-            if (isSamsung) {
-                val baseColor = if (isLightText) Color.BLACK else Color.WHITE
-                val colorObj = Color.valueOf(baseColor)
-                val hints = if (!isLightText) WallpaperColors.HINT_SUPPORTS_DARK_TEXT else 0
-                // TRICK: Pass identical colors to prevent Samsung from mixing
-                return WallpaperColors(colorObj, colorObj, colorObj, hints)
-            }
-
-            // STANDARD MODERN ANDROID (API 31+)
-            // Keep the beautiful real colors for Material You, but forcibly inject or
-            // remove the Dark Text hint based on the user's setting.
+            // Keep the real video colors for Material You, but forcibly inject
+            // or remove the Dark Text hint based on the user's setting.
             if (cachedColors != null) {
                 var hints = cachedColors.colorHints
                 hints = if (!isLightText) {

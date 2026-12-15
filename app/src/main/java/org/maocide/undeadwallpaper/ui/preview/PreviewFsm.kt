@@ -5,7 +5,7 @@ import org.maocide.undeadwallpaper.utils.FileLogger
 
 /**
  * Finite State Machine governing the preview ExoPlayer lifecycle, power, and rendering states
- * within SettingsFragment.
+ * within the Compose settings screen.
  *
  * Prevents redundant decode operations by pausing the player when:
  * 1. An occluding BottomSheet (e.g. VideoSettingsSheet) is active on top of the host.

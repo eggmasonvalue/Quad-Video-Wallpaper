@@ -1,31 +1,22 @@
 <resources>
-    <string name="app_name">Undead Wallpaper</string>
+    <string name="app_name">ビデオ壁紙</string>
     <string name="action_settings">情報</string>
     <string name="action_battery_optimization">バッテリーの最適化</string>
     <string name="action_faq">ヘルプ / FAQ</string>
 
     <!-- Strings used for fragments for navigation -->
-    <string name="first_fragment_label">Undead壁紙</string>
-    <string name="second_fragment_label">情報</string>
-    <string name="previous">前へ</string>
 
     <!-- UI Strings -->
     <string name="pick_video">ビデオを選択</string>
     <string name="playback_mode_setting">再生モード</string>
     <string name="recent_files">プレイリスト</string>
     <string name="playlist_instructions">長押しで順序変更、左右にスワイプで外す</string>
-    <string name="playlist_instructions_empty">墓は空です。タップして動画を追加</string>
+    <string name="playlist_instructions_empty">このスロットにはまだ動画がありません。「動画を追加」をタップしてください。</string>
     <string name="wallpaper_description">ビデオを再生するライブ壁紙です。</string>
     <string name="activating_wallpaper_message">壁紙を有効にしています…</string>
     <string name="select_video_first_message">まず動画を選択してください</string>
 
-    <string name="profile_image_content_description">開発者のプロフィール画像</string>
-    <string name="github_profile_text"><a href="https://github.com/maocide/">GitHub: maocide</a></string>
-    <string name="license_text"><a href="https://www.gnu.org/licenses/gpl-3.0.en.html">ライセンス: GNU GPL v3.0</a></string>
-
     <!-- About Page Strings -->
-    <string name="about_header_story">名前の由来</string>
-    <string name="about_story_content">これは単なる<b>ライブ</b>壁紙の駄洒落ではありません。<b>UndeadWallpaper</b>という名前には個人的な思いが込められています。長い間、強制的にコーディングから離れていた後、このプロジェクトが最初の生命の兆しでした。埋もれていた情熱が表面に這い上がってきた瞬間です。このアプリは単に<b>ライブ</b>なのではなく、死から蘇った開発者の象徴なのです。あるものはあまりにも頑固で死なないため、<b>アンデッド</b>なのです。</string>
     <string name="about_header_features">機能</string>
     <string name="about_feature_loops">• スムーズなループ再生：お使いの携帯電話のどんなビデオも、シームレスで途切れないライブ壁紙に変えます。</string>
     <string name="about_feature_freedom">• 完全な自由：広告なし、アプリ内購入なし、くだらないもの一切なし。永久に。</string>
@@ -58,7 +49,6 @@
     <string name="error_could_not_read_video_duration">動画の長さを読み取れませんでした。</string>
     <string name="warning_random_start_time_delay">ランダムはシークによる遅延を引き起こす可能性があります</string>
     <string name="error_video_too_large">ビデオが大きすぎます！最大対応解像度は4K（UHD）です。</string>
-    <string name="error_cannot_remove_last_video">プレイリストの最後の動画は外せません</string>
     <string name="error_open_settings_failed">設定を開けませんでした</string>
     <string name="error_no_browser">ブラウザを開けません</string>
     <string name="error_device_not_supported">お使いのデバイスはライブ壁紙をサポートしていません。</string>
@@ -66,17 +56,11 @@
     <!-- Status Bar Icon Color Settings -->
     <string name="status_bar_icons_label">ステータスバーのアイコン</string>
     <string name="status_bar_auto">自動</string>
-    <string name="status_bar_white_icons">白</string>
-    <string name="status_bar_black_icons">黒</string>
 
     <!-- UI Headers & Sections -->
-    <string name="custom_settings_header">カスタム設定</string>
-    <string name="importing_video">新しいファイルに侵食中</string>
-    <string name="preparing_assets">アンデッドを覚醒中</string>
+    <string name="importing_video">動画をインポート中…</string>
     <string name="positioning_header">配置</string>
     <string name="color_header">カラー</string>
-    <string name="general_header">一般</string>
-    <string name="global_settings_header">グローバル設定</string>
     <string name="debug_options_header">デバッグオプション</string>
     <string name="debug_logging_description">ハードクラッシュをキャッチするためにローカルファイルのログ記録を有効にします。問題が発生していない限り、これはオフにしておくことをお勧めします。</string>
     <string name="debug_enable_logging">ローカルファイルログを有効にする</string>
@@ -92,9 +76,6 @@
     <string name="breadcrumb_zoom">ズーム</string>
     <string name="breadcrumb_pan">パン</string>
     <string name="breadcrumb_rotation">回転</string>
-    <string name="breadcrumb_brightness">明るさ</string>
-    <string name="breadcrumb_contrast">コントラスト</string>
-    <string name="breadcrumb_saturation">彩度</string>
     <string name="breadcrumb_colors">カラー</string>
     <string name="breadcrumb_more">他 +%1$d</string>
 
@@ -104,7 +85,7 @@
     <string name="cancel">キャンセル</string>
     <!-- Battery Optimization Warning -->
     <string name="battery_warning_title">バックグラウンド実行を許可</string>
-    <string name="battery_warning_desc">システムによる終了を防ぐため、Undead Wallpaper のバックグラウンド実行を許可してください。</string>
+    <string name="battery_warning_desc">システムによる終了を防ぐため、ビデオ壁紙 のバックグラウンド実行を許可してください。</string>
     <string name="battery_warning_btn">修正する</string>
     <string name="battery_instruction_step_1">1. 「アプリのバッテリー使用量」をタップ</string>
     <string name="battery_instruction_step_2">2. 「バックグラウンドでの使用を許可」をタップ</string>
@@ -123,7 +104,6 @@
     <string name="log_cleared_toast">ログファイルがクリアされました</string>
 
     <!-- Parallax -->
-    <string name="parallax_icon_description">視差効果</string>
     <string name="parallax_card_title">視差効果</string>
     <string name="parallax_toggle_label">ホーム画面の視差効果</string>
     <string name="parallax_description">ページをスワイプすると動画が連動して動きます。動画を少しズームインして黒い縁を隠してください。注意：一部のカスタムランチャーではサポートされていません。</string>
@@ -137,7 +117,4 @@
     <string name="error_file_too_large">選択した動画が500 MBの制限を超えています。</string>
     <string name="warning_status_bar_oem">一部のランチャーではサポートされていない場合があります。</string>
 
-    <!-- Undead Affects -->
-    <string name="undead_affects_description">ホーム画面の表面への接触によって引き起こされる物理反応。</string>
-    <string name="undead_affects_haptics_description">物理接触時の振動レスポンス。</string>
 </resources>

@@ -79,4 +79,32 @@ class ConfigChecksumHelper(
             false
         }
     }
+
+    /**
+     * V2 seal covering the playlist JSON plus the per-slot settings blob.
+     * Written atomically together with both payloads (single Editor commit
+     * under the PreferencesManager process-wide lock) so a torn write can
+     * never desynchronize payload and CRC.
+     */
+    fun computeChecksumV2(playlistJson: String?, slotSettingsJson: String?): String {
+        val payload = "v2|playlist=${playlistJson.orEmpty()}|slots=${slotSettingsJson.orEmpty()}"
+        val key = provider.getKey(ALIAS) ?: throw IllegalStateException("Key not found")
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(key)
+        val hash = mac.doFinal(payload.toByteArray(Charsets.UTF_8))
+        return Base64.getEncoder().encodeToString(hash)
+    }
+
+    fun verifyChecksumV2(playlistJson: String?, slotSettingsJson: String?, storedChecksum: String?): Boolean {
+        if (storedChecksum == null) return false
+        return try {
+            val computed = computeChecksumV2(playlistJson, slotSettingsJson)
+            MessageDigest.isEqual(
+                computed.toByteArray(Charsets.UTF_8),
+                storedChecksum.toByteArray(Charsets.UTF_8)
+            )
+        } catch (_: Exception) {
+            false
+        }
+    }
 }

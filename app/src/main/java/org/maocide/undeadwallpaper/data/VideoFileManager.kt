@@ -1,8 +1,5 @@
 package org.maocide.undeadwallpaper.data
 
-import org.maocide.undeadwallpaper.R
-import org.maocide.undeadwallpaper.BuildConfig
-
 import org.maocide.undeadwallpaper.model.RecentFile
 import org.maocide.undeadwallpaper.event.WallpaperEvent
 import org.maocide.undeadwallpaper.event.WallpaperEventBus
@@ -12,7 +9,6 @@ import android.graphics.Bitmap
 import org.maocide.undeadwallpaper.utils.MediaAnalyzer
 import android.media.ThumbnailUtils
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -50,7 +46,7 @@ class VideoFileManager(
         object SizeLimitExceeded : CopyResult()
         object DimensionsExceeded : CopyResult()
         object CorruptFile : CopyResult()
-        object StaticTissueRejected : CopyResult()
+        object StaticImageRejected : CopyResult()
         object Error : CopyResult()
     }
 
@@ -59,50 +55,11 @@ class VideoFileManager(
     private val tag: String = javaClass.simpleName
 
     /**
-     * Copies a raw resource to the app's video storage if it doesn't exist.
-     * Used for the default Zombillie asset.
-     *
-     * @param resourceId The R.raw ID of the asset.
-     * @param fileName The desired filename (e.g., "zombillie_default.mp4").
-     * @return The File object of the created or existing video.
-     */
-    suspend fun createDefaultFileFromResource(resourceId: Int): File? {
-        val outputDir = getAppSpecificAlbumStorageDir(context, videosDirectoryName)
-        val outputFile = File(outputDir, "video_${java.util.UUID.randomUUID()}.mp4")
-
-        return try {
-            context.resources.openRawResource(resourceId).use { inputStream ->
-                // We enforce a strict 2MB limit here to prevent a tampered APK from 
-                // unpacking a massive dummy payload (zip-bomb) to internal storage.
-                copyStreamToFile(inputStream, outputFile, maxBytes = 2_000_000L)
-            }
-
-            // Strict compile-time exact size validation against the bundled asset
-            if (BuildConfig.DEFAULT_ASSET_SIZE > 0 && outputFile.length() != BuildConfig.DEFAULT_ASSET_SIZE) {
-                FileLogger.e(tag, "Default asset corrupt.")
-                outputFile.delete()
-                return null
-            }
-
-            outputFile
-        } catch (e: Exception) {
-            if (e is CancellationException) {
-                currentCoroutineContext().ensureActive()
-            }
-            if (BuildConfig.DEBUG) {
-                FileLogger.e(tag, "Failed to copy default resource", e)
-            }
-            null
-        }
-    }
-
-
-    /**
      * Creates a file in the app's specific storage from a content URI.
      * It uses a random UUID for the physical filename, and returns the original display name.
      *
      * @param fileUri The URI of the file to be copied.
-     * @return A CopyResult indicating Success, Error, SizeLimitExceeded, DimensionsExceeded, CorruptFile, or StaticTissueRejected.
+     * @return A CopyResult indicating Success, Error, SizeLimitExceeded, DimensionsExceeded, CorruptFile, or StaticImageRejected.
      */
     suspend fun createFileFromContentUri(fileUri: Uri): CopyResult {
         val validationFailure = preFlightValidate(fileUri)
@@ -168,7 +125,7 @@ class VideoFileManager(
         }
         if (mimeType != null && (mimeType.startsWith("image/") || mimeType.startsWith("audio/"))) {
             FileLogger.w(tag, "Early MIME check rejected non-video type: $mimeType")
-            return CopyResult.StaticTissueRejected
+            return CopyResult.StaticImageRejected
         }
 
         // Checkpoint 2: Magic bytes inspection. Catches static images disguised as .mp4.
@@ -188,7 +145,7 @@ class VideoFileManager(
         }
         if (isStaticImage) {
             FileLogger.w(tag, "Early magic byte check rejected static image signature.")
-            return CopyResult.StaticTissueRejected
+            return CopyResult.StaticImageRejected
         }
 
         // Checkpoint 3: Upfront file size check to avoid streaming massive files to disk
@@ -222,7 +179,7 @@ class VideoFileManager(
 
             is MediaAnalyzer.VideoValidationResult.NotAVideo -> {
                 FileLogger.w(tag, "Upfront media validation failed: not a playable video.")
-                CopyResult.StaticTissueRejected
+                CopyResult.StaticImageRejected
             }
 
             is MediaAnalyzer.VideoValidationResult.Valid -> {
@@ -310,7 +267,7 @@ class VideoFileManager(
             // Save & Notify if needed
             if (wasMigrated || cleanSettings.size != rawSettings.size || collapseOccurred) {
                 preferencesManager.savePlaylistSettings(cleanSettings)
-                WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered)
+                WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered())
             }
 
             // Generate Thumbnails & Return
@@ -352,7 +309,7 @@ class VideoFileManager(
             // 4. Save & Notify if changed
             if (wasMigrated || cleanSettings.size != rawSettings.size || collapseOccurred) {
                 preferencesManager.savePlaylistSettings(cleanSettings)
-                WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered)
+                WallpaperEventBus.emit(WallpaperEvent.PlaylistReordered())
             }
         }
     }
@@ -374,29 +331,33 @@ class VideoFileManager(
     ): Pair<MutableList<org.maocide.undeadwallpaper.model.VideoSettings>, Boolean> {
         var settingsChanged = false
         val updatedSettings = mutableListOf<org.maocide.undeadwallpaper.model.VideoSettings>()
+        // The same physical file may be referenced by several slots; rename it once.
+        val renames = mutableMapOf<String, String>()
 
         for (setting in persistedSettings) {
+            val alreadyRenamedTo = renames[setting.fileName]
+            if (alreadyRenamedTo != null) {
+                val renamedFile = java.io.File(videosDir, alreadyRenamedTo)
+                updatedSettings.add(
+                    setting.copy(
+                        fileName = alreadyRenamedTo,
+                        expectedFileSize = renamedFile.length(),
+                        displayName = setting.displayName ?: setting.fileName
+                    )
+                )
+                continue
+            }
             val file = physicalFiles.find { it.name == setting.fileName }
             if (file != null) {
                 if (setting.expectedFileSize == null) {
                     settingsChanged = true
-
-                    // Verify if it is the legacy default file, check size
-                    val defaultFileName = context.getString(org.maocide.undeadwallpaper.R.string.default_video_filename)
-                    if (setting.fileName == defaultFileName) {
-                        if (BuildConfig.DEFAULT_ASSET_SIZE > 0 && file.length() != BuildConfig.DEFAULT_ASSET_SIZE) {
-                            FileLogger.e(tag, "File is corrupted, deleting video ${file.name}")
-                            file.delete()
-                            evictCachedThumbnail(file.name)
-                            continue
-                        }
-                    }
 
                     // Rename ALL legacy files to UUID
                     val originalName = setting.fileName
                     val newFileName = "video_${java.util.UUID.randomUUID()}.mp4"
                     val newFile = java.io.File(videosDir, newFileName)
                     if (file.renameTo(newFile)) {
+                        renames[originalName] = newFileName
                         evictCachedThumbnail(originalName)
                         updatedSettings.add(
                             setting.copy(
@@ -406,15 +367,8 @@ class VideoFileManager(
                             )
                         )
 
-                        // Keep the active and anchor video in sync
-                        val activeUri = preferencesManager.getActiveVideoUri()
-                        if (activeUri != null && android.net.Uri.parse(activeUri).lastPathSegment == originalName) {
-                            preferencesManager.saveActiveVideoUri(android.net.Uri.fromFile(newFile).toString())
-                        }
-                        val anchorUri = preferencesManager.getAnchorVideoUri()
-                        if (anchorUri != null && android.net.Uri.parse(anchorUri).lastPathSegment == originalName) {
-                            preferencesManager.saveAnchorVideoUri(android.net.Uri.fromFile(newFile).toString())
-                        }
+                        // Keep every slot's active/anchor video in sync with the rename
+                        preferencesManager.renameSlotVideoFile(originalName, newFileName)
                     } else {
                         updatedSettings.add(setting.copy(expectedFileSize = file.length(), displayName = originalName))
                     }
@@ -543,6 +497,15 @@ class VideoFileManager(
         thumbnailCache.remove(fileName)
     }
 
+    /** Slots that reference [fileName] in [persistedSettings]; defaults to HOME_LIGHT when unlisted. */
+    private fun slotsForFile(
+        fileName: String,
+        persistedSettings: List<org.maocide.undeadwallpaper.model.VideoSettings>
+    ): List<org.maocide.undeadwallpaper.model.WallpaperSlot> {
+        val slots = persistedSettings.filter { it.fileName == fileName }.map { it.slot }.distinct()
+        return slots.ifEmpty { listOf(org.maocide.undeadwallpaper.model.WallpaperSlot.HOME_LIGHT) }
+    }
+
     /**
      * Asynchronously generates thumbnails and extracts metadata/colors for the cleaned video files.
      * Limits concurrent processing to avoid OOM errors.
@@ -578,8 +541,9 @@ class VideoFileManager(
                                     thumbnailCache.put(file.name, generated)
                                     val colors = MediaAnalyzer.extractWallpaperColors(generated)
                                     if (colors != null) {
-                                        synchronized(preferencesManager) {
-                                            preferencesManager.updateVideoSettings(fileName) { settings ->
+                                        // Shared file metadata: sync it into every slot entry for this file.
+                                        for (slot in slotsForFile(fileName, persistedSettings)) {
+                                            preferencesManager.updateVideoSettings(slot, fileName) { settings ->
                                                 settings.copy(
                                                     primaryColor = colors.primaryColor,
                                                     secondaryColor = colors.secondaryColor,
@@ -614,8 +578,8 @@ class VideoFileManager(
                                     height = metadata.height
                                     fps = metadata.fps
 
-                                    synchronized(preferencesManager) {
-                                        preferencesManager.updateVideoSettings(fileName) { settings ->
+                                    for (slot in slotsForFile(fileName, persistedSettings)) {
+                                        preferencesManager.updateVideoSettings(slot, fileName) { settings ->
                                             settings.copy(
                                                 durationMs = durationMs,
                                                 width = width,
@@ -759,7 +723,30 @@ class VideoFileManager(
     }
 
     /**
-     * Deletes a video file along with its cached thumbnail from disk.
+     * Deletes a video file and its thumbnail only when no slot references it
+     * any more (playlist entry, active video or anchor video in any slot).
+     * The same physical file may serve several slots; it survives until the
+     * last reference is removed.
+     *
+     * @return True if the physical video file was deleted, false if kept.
+     */
+    fun deleteVideoAndThumbnailIfUnreferenced(videoFile: File): Boolean {
+        val preferencesManager = PreferencesManager(context, prefsName)
+        val referenced =
+            preferencesManager.getPlaylistSettings().any { it.fileName == videoFile.name } ||
+                preferencesManager.getAllSlotStates().values.any {
+                    it.activeVideoFileName == videoFile.name || it.anchorVideoFileName == videoFile.name
+                }
+        if (referenced) {
+            FileLogger.d(tag, "Keeping ${videoFile.name}: still referenced by at least one slot.")
+            return false
+        }
+        return deleteVideoAndThumbnail(videoFile)
+    }
+
+    /**
+     * Deletes a video file along with its cached thumbnail from disk (forced;
+     * prefer [deleteVideoAndThumbnailIfUnreferenced] for per-slot removal).
      *
      * @param videoFile The video file to be deleted.
      * @return True if the physical video file was deleted, false otherwise.
