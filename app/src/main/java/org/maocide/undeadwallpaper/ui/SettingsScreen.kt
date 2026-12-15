@@ -230,13 +230,6 @@ fun SettingsScreen(
                             onDismissRequest = { overflowExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.action_battery_optimization)) },
-                                onClick = {
-                                    overflowExpanded = false
-                                    onOpenBatterySettings()
-                                }
-                            )
-                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.action_faq)) },
                                 onClick = {
                                     overflowExpanded = false
@@ -399,29 +392,26 @@ private fun HeroSection(
             LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
-        // Connected expressive target toggle (Home / Lock).
-        val homeLabel = stringResource(R.string.slot_home)
-        val lockLabel = stringResource(R.string.slot_lock)
-        ButtonGroup(
-            overflowIndicator = { menuState ->
-                ButtonGroupDefaults.OverflowIndicator(menuState)
-            },
-            modifier = Modifier.fillMaxWidth()
+        // Primary expressive target toggle (Home / Lock) — Medium height for clear hierarchy.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            toggleableItem(
+            ToggleButton(
                 checked = state.selectedSlot.target == SlotTarget.HOME,
-                label = homeLabel,
                 onCheckedChange = { if (it) onSelectTarget(SlotTarget.HOME) },
+                buttonSize = ToggleButtonSize.Medium,
                 icon = { Icon(imageVector = Icons.Filled.Home, contentDescription = null) },
-                weight = 1f
-            )
-            toggleableItem(
+                modifier = Modifier.weight(1f)
+            ) { Text(stringResource(R.string.slot_home), maxLines = 1, softWrap = false) }
+            ToggleButton(
                 checked = state.selectedSlot.target == SlotTarget.LOCK,
-                label = lockLabel,
                 onCheckedChange = { if (it) onSelectTarget(SlotTarget.LOCK) },
+                buttonSize = ToggleButtonSize.Medium,
                 icon = { Icon(imageVector = Icons.Filled.Lock, contentDescription = null) },
-                weight = 1f
-            )
+                modifier = Modifier.weight(1f)
+            ) { Text(stringResource(R.string.slot_lock), maxLines = 1, softWrap = false) }
         }
 
         PhonePreviewFrame(
@@ -566,10 +556,10 @@ private fun PhonePreviewFrame(
             if (!state.selectedInfo.isDirect) {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.inverseSurface,
+                    color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.88f),
                     contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                     modifier = Modifier
-                        .align(Alignment.TopStart)
+                        .align(Alignment.BottomCenter)
                         .padding(10.dp)
                 ) {
                     Text(
@@ -789,7 +779,6 @@ private fun SegToggle(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
