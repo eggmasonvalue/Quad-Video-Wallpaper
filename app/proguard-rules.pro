@@ -22,3 +22,4 @@
 
 # Keep serialized data models and enums to prevent SharedPreferences crashes on update
 -keep class org.maocide.undeadwallpaper.model.** { *; }
+-keep class org.maocide.undeadwallpaper.data.SlotSettingsBlob** { *; }
