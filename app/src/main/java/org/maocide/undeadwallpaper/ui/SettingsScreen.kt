@@ -471,38 +471,63 @@ private fun HeroSection(
         }
 
         if (previewUri != null) {
+            val actionPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 340.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (resolvedEntryFileName != null) {
-                    FilledTonalButton(onClick = onTune, modifier = Modifier.weight(1f)) {
-                        Icon(imageVector = Icons.Filled.Tune, contentDescription = null)
+                    FilledTonalButton(
+                        onClick = onTune,
+                        contentPadding = actionPadding,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Text(
                             text = stringResource(R.string.tune_video),
                             modifier = Modifier.padding(start = 6.dp),
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
-                FilledTonalButton(onClick = onPickVideo, modifier = Modifier.weight(1f)) {
-                    Icon(imageVector = Icons.Filled.Add, contentDescription = null)
+                FilledTonalButton(
+                    onClick = onPickVideo,
+                    contentPadding = actionPadding,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Text(
                         text = "Replace",
                         modifier = Modifier.padding(start = 6.dp),
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
                 if (state.selectedInfo.activeFileName != null) {
-                    FilledTonalButton(onClick = onClear, modifier = Modifier.weight(1f)) {
-                        Icon(imageVector = Icons.Filled.Close, contentDescription = null)
+                    FilledTonalButton(
+                        onClick = onClear,
+                        contentPadding = actionPadding,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Text(
-                            text = stringResource(R.string.clear_slot),
+                            text = "Clear",
                             modifier = Modifier.padding(start = 6.dp),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false
                         )
                     }
                 }
@@ -759,12 +784,14 @@ private fun SegToggle(
     ToggleButton(
         checked = checked,
         onCheckedChange = { if (it) onSelect() },
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
         modifier = modifier
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
     }
