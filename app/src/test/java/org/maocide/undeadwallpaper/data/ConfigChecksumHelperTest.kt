@@ -100,6 +100,55 @@ class ConfigChecksumHelperTest {
     }
 
     @Test
+    fun testTransientGetKeyHiccupRetriesOnceForV1AndV2() {
+        provider.generateKey(ConfigChecksumHelper.ALIAS)
+        var getCalls = 0
+        val flakyProvider = object : ChecksumKeyProvider {
+            override fun hasKey(alias: String) = provider.hasKey(alias)
+            override fun generateKey(alias: String) = provider.generateKey(alias)
+            override fun getKey(alias: String): SecretKey? {
+                getCalls++
+                return if (getCalls == 1) null else provider.getKey(alias)
+            }
+        }
+        val flakyHelper = ConfigChecksumHelper(flakyProvider)
+
+        // Single retry recovers from a transient null key (no exitProcess, no timeout).
+        val crc = flakyHelper.computeChecksum("[]", "file:///a.mp4")
+        assertTrue(crc.isNotBlank())
+        assertEquals(2, getCalls)
+        assertTrue(flakyHelper.verifyChecksum("[]", "file:///a.mp4", crc))
+
+        // V2 shares the same retry path and stays verifiable on the healthy provider.
+        getCalls = 0
+        val crcV2 = flakyHelper.computeChecksumV2("[]", "{}")
+        assertTrue(crcV2.isNotBlank())
+        assertEquals(2, getCalls)
+        assertTrue(helper.verifyChecksumV2("[]", "{}", crcV2))
+    }
+
+    @Test
+    fun testMissingKeyAfterRetryStillFailsLoudlyWithoutExit() {
+        val missingProvider = object : ChecksumKeyProvider {
+            override fun hasKey(alias: String) = false
+            override fun generateKey(alias: String) = Unit
+            override fun getKey(alias: String): SecretKey? = null
+        }
+        val missingHelper = ConfigChecksumHelper(missingProvider)
+        // HEAD contract preserved: compute throws (caller decides), verify returns false.
+        // No process exit and no self-healing key generation on the read path.
+        assertThrows(IllegalStateException::class.java) {
+            missingHelper.computeChecksum("[]", "file:///a.mp4")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            missingHelper.computeChecksumV2("[]", "{}")
+        }
+        assertFalse(missingHelper.verifyChecksum("[]", "file:///a.mp4", "deadbeef"))
+        assertFalse(missingHelper.verifyChecksumV2("[]", "{}", "deadbeef"))
+        assertFalse(missingHelper.hasHardwareKey())
+    }
+
+    @Test
     fun testV2ChecksumCoversPlaylistAndSlotBlob() {
         helper.generateHardwareKey()
         val playlistJson = "[{\"fileName\":\"video.mp4\",\"slot\":\"HOME_LIGHT\"}]"

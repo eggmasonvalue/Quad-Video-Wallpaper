@@ -22,7 +22,15 @@ object FileLogger {
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
     private var isInitialized = false
     private var isLoggingEnabled = false
-    private val logExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    // Lazy named executor: no thread is allocated until the first log call.
+    // HEAD's release sanitize/redact + logging toggle are intentionally kept;
+    // upstream's release-stripping bundle (no-op init/setLoggingEnabled in
+    // release) was rejected for this fork.
+    private val logExecutor by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "FileLoggerThread")
+        }
+    }
     private val URI_REGEX = Regex("content://[\\w\\.\\-\\/]+")
     private val STORAGE_REGEX = Regex("/storage/[\\w\\-]+/[\\w\\.\\-\\/]+")
 

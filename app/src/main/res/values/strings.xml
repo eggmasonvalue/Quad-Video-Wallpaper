@@ -8,9 +8,6 @@
     <string name="back">Back</string>
 
     <!-- Slot picker -->
-    <string name="slot_section_title">Wallpaper slot</string>
-    <string name="slot_target_label">Target</string>
-    <string name="slot_appearance_label">Appearance</string>
     <string name="slot_home">Home</string>
     <string name="slot_lock">Lock</string>
     <string name="slot_light">Light</string>
@@ -19,10 +16,6 @@
     <string name="slot_home_dark">Home Dark</string>
     <string name="slot_lock_light">Lock Light</string>
     <string name="slot_lock_dark">Lock Dark</string>
-    <string name="slot_pill_home_light">Home L</string>
-    <string name="slot_pill_home_dark">Home D</string>
-    <string name="slot_pill_lock_light">Lock L</string>
-    <string name="slot_pill_lock_dark">Lock D</string>
 
     <!-- Preview -->
     <string name="preview_empty_title">No video yet</string>
@@ -33,7 +26,6 @@
     <string name="library_title">Your library</string>
     <string name="library_empty">No imported videos yet. Pick a video to get started.</string>
     <string name="tune_video">Tune</string>
-    <string name="clear_slot">Clear slot</string>
     <string name="importing_video">Importing video…</string>
 
     <!-- Playlist -->
@@ -42,7 +34,6 @@
     <string name="active_badge">Active</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
-    <string name="playlist_instructions">Use the arrow buttons to reorder. Tap a video to make it active.</string>
     <string name="playlist_instructions_empty">No videos in this slot yet. Tap Add video to pick one.</string>
     <string name="playback_mode_setting">Playback mode</string>
     <string name="playback_mode_loop">Loop</string>
@@ -57,7 +48,6 @@
     <string name="start_time_label">Start time</string>
     <string name="start_time_resume">Resume</string>
     <string name="start_time_restart">Restart</string>
-    <string name="start_time_random">Random</string>
     <string name="status_bar_icons_label">Status bar icons</string>
     <string name="status_bar_auto">Auto</string>
     <string name="status_bar_light">Light</string>
@@ -65,10 +55,8 @@
 
     <!-- Parallax -->
     <string name="parallax_card_title">Parallax</string>
-    <string name="parallax_toggle_label">Home screen parallax</string>
     <string name="parallax_description">Makes the video shift as you swipe pages. Zoom in slightly to hide black edges. Not supported by all launchers.</string>
     <string name="parallax_strength_label">Parallax strength</string>
-    <string name="parallax_position_hint">Parallax active: home screen swipes shift position from this preview.</string>
 
     <!-- Touch effects -->
     <string name="touch_effects_label">Touch effects</string>
@@ -89,7 +77,6 @@
     <string name="set_wallpaper_options">Set wallpaper options</string>
     <string name="set_wallpaper_for_slot">Set for %1$s</string>
     <string name="wallpaper_description">A live wallpaper that plays video.</string>
-    <string name="activating_wallpaper_message">Activating wallpaper…</string>
     <string name="select_video_first_message">Please select a video first</string>
     <string name="video_added_message">Video added</string>
     <string name="removed_message">Video removed</string>
@@ -100,15 +87,12 @@
     <string name="scaling_mode_fit">Fit</string>
     <string name="scaling_mode_fill">Fill</string>
     <string name="scaling_mode_stretch">Stretch</string>
-    <string name="advanced">Advanced</string>
     <string name="horizontal_position">Horizontal position</string>
     <string name="vertical_position">Vertical position</string>
     <string name="zoom">Zoom</string>
     <string name="brightness">Brightness</string>
     <string name="contrast">Contrast</string>
     <string name="saturation">Saturation</string>
-    <string name="reset">Reset</string>
-    <string name="reset_all">Reset all</string>
     <string name="reset_transforms">Reset transforms</string>
     <string name="rotation">Rotation</string>
     <string name="mirror_video">Mirror video</string>
@@ -122,23 +106,17 @@
     <string name="breadcrumb_pan">Pan</string>
     <string name="breadcrumb_rotation">Rotation</string>
     <string name="breadcrumb_colors">Color</string>
+    <string name="breadcrumb_backdrop">Backdrop</string>
     <string name="breadcrumb_more">+%1$d more</string>
     <string name="breadcrumb_flipped">Flipped</string>
 
     <!-- Errors -->
-    <string name="error_permission_failed">Failed to get permission for the selected file.</string>
-    <string name="warning_4k_video">Warning: 4K videos may crash or lag on some devices.</string>
-    <string name="error_copy_failed">Failed to copy video file.</string>
     <string name="error_cannot_play_video">Cannot play this video file.</string>
-    <string name="error_file_picker_not_available">File picker not available in the system!</string>
-    <string name="error_could_not_read_video_duration">Could not read video duration.</string>
-    <string name="warning_random_start_time_delay">Random might cause delay due to seek</string>
-    <string name="error_video_too_large">Video too large! Max supported resolution is 4K (UHD).</string>
+    <string name="error_unsupported_hardware_format">This video format is not supported by this device\'s hardware decoder.</string>
     <string name="error_file_too_large">Selected video exceeds the 500 MB limit.</string>
     <string name="error_open_settings_failed">Unable to open settings</string>
     <string name="error_no_browser">Unable to open browser</string>
     <string name="error_device_not_supported">Your device does not support live wallpapers.</string>
-    <string name="warning_status_bar_oem">May not be supported by all launchers.</string>
 
     <!-- Remove confirmation -->
     <string name="remove_file_title">Remove video</string>
@@ -150,10 +128,6 @@
     <string name="battery_warning_title">Allow background performance</string>
     <string name="battery_warning_desc">Allow Video Wallpaper to run in the background so the system does not stop it.</string>
     <string name="battery_warning_btn">Fix</string>
-    <string name="battery_instruction_step_1">1. Tap App Battery Usage</string>
-    <string name="battery_instruction_step_2">2. Tap Allow Background Usage</string>
-    <string name="battery_instruction_step_3">3. Allow and select Unrestricted</string>
-    <string name="battery_warning_go_to_settings">Go to Settings</string>
 
     <!-- About -->
     <string name="about_description">Turn any video on your phone into a live wallpaper. Four independent slots keep Home and Lock screen videos for light and dark system themes.</string>
@@ -164,7 +138,7 @@
     <string name="about_feature_control">• You\'re in control: per-video tuning for position, zoom, rotation, flip, and color.</string>
     <string name="about_feature_slots">• Four slots: separate Home/Lock videos for light and dark mode, with automatic fallback.</string>
     <string name="github_label">GitHub</string>
-    <string name="github_profile_url" translatable="false">https://github.com/maocide/</string>
+    <string name="github_profile_url" translatable="false">https://github.com/eggmasonvalue/Quad-Video-Wallpaper</string>
     <string name="license_label">License: GNU GPL v3.0</string>
     <string name="license_url" translatable="false">https://www.gnu.org/licenses/gpl-3.0.en.html</string>
 
@@ -181,6 +155,5 @@
     <string name="share_log_confirm">Share</string>
     <string name="share_log_cancel">Cancel</string>
     <string name="share_log_intent_title">Share debug log</string>
-    <string name="log_empty_toast">Log file not found or empty</string>
     <string name="log_cleared_toast">Log file cleared</string>
 </resources>

@@ -16,7 +16,9 @@ interface ChecksumKeyProvider {
 }
 
 class AndroidKeystoreProvider : ChecksumKeyProvider {
-    private val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    // Lazy: constructing a provider (e.g. in unit tests / before unlock) must not
+    // touch the AndroidKeyStore binder. First use pays the load.
+    private val keyStore by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
 
     override fun hasKey(alias: String): Boolean {
         return keyStore.containsAlias(alias)
@@ -58,9 +60,18 @@ class ConfigChecksumHelper(
         }
     }
 
+    /**
+     * Single read retry for transient Keystore binder delays under boot load.
+     * Deliberately no timeout/process-exit machinery: HEAD's V2 seal (below) is
+     * computed under the PreferencesManager process-wide lock, and upstream's
+     * bounded wholesale port was rejected for this fork.
+     */
+    private fun getKeyWithRetry(): SecretKey? =
+        provider.getKey(ALIAS) ?: provider.getKey(ALIAS)
+
     fun computeChecksum(playlistJson: String?, activeUri: String?): String {
         val payload = "v1|uri=${activeUri.orEmpty()}|playlist=${playlistJson.orEmpty()}"
-        val key = provider.getKey(ALIAS) ?: throw IllegalStateException("Key not found")
+        val key = getKeyWithRetry() ?: throw IllegalStateException("Key not found")
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(key)
         val hash = mac.doFinal(payload.toByteArray(Charsets.UTF_8))
@@ -88,7 +99,7 @@ class ConfigChecksumHelper(
      */
     fun computeChecksumV2(playlistJson: String?, slotSettingsJson: String?): String {
         val payload = "v2|playlist=${playlistJson.orEmpty()}|slots=${slotSettingsJson.orEmpty()}"
-        val key = provider.getKey(ALIAS) ?: throw IllegalStateException("Key not found")
+        val key = getKeyWithRetry() ?: throw IllegalStateException("Key not found")
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(key)
         val hash = mac.doFinal(payload.toByteArray(Charsets.UTF_8))
