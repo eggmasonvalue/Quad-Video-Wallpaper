@@ -2,13 +2,7 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="light_green">#3cdc84</color>
-    <color name="zombie_green">#23a65e</color>
-    <color name="dark_background">#0A0F0C</color>
-    <color name="dark_surface">#141E18</color>
-    <color name="light_green_tonal">#4D3cdc84</color>
-
-    <!-- Gradient Colors -->
-    <color name="gradient_start">#2A4A35</color>
-    <color name="gradient_center">#0A120E</color>
+    <color name="launcher_background">#6750A4</color>
+    <color name="window_background_light">#FFFBFE</color>
+    <color name="window_background_dark">#141218</color>
 </resources>

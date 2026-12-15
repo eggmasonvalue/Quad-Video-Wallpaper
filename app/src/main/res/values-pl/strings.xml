@@ -1,38 +1,19 @@
 <resources>
-    <string name="app_name">Undead Wallpaper</string>
-    <string name="action_settings">O Undead</string>
+    <string name="app_name">Tapeta wideo</string>
+    <string name="action_settings">Informacje</string>
     <string name="action_battery_optimization">Optymalizacja Baterii</string>
     <string name="action_faq">Pomoc / FAQ</string>
-
-    <string name="first_fragment_label">Undead Wallpaper</string>
-    <string name="second_fragment_label">O Undead</string>
-    <string name="previous">Wróć</string>
 
     <string name="pick_video">Wybierz Wideo</string>
     <string name="playback_mode_setting">Tryb Odtwarzania</string>
     <string name="recent_files">Playlista</string>
     <string name="playlist_instructions">Przytrzymaj żeby zmienić kolejność. Przesuń w lewo lub w prawo żeby usunąć.</string>
-    <string name="playlist_instructions_empty">Grób jest pusty. Dotknij, aby dodać wideo.</string>
-    <string name="error_cannot_remove_last_video">Nie można usunąć ostatniego pliku z playlisty.</string>
+    <string name="playlist_instructions_empty">Brak filmów w tym slocie. Dotknij Dodaj wideo, aby wybrać jeden.</string>
     <string name="wallpaper_description">Żywa tapeta odtwarzająca wideo.</string>
     <string name="activating_wallpaper_message">Włączanie tapety…</string>
     <string name="select_video_first_message">Najpierw zaznacz wideo</string>
-
-    <string name="video_uri" translatable="false">video_uri</string>
-    <string name="playback_mode" translatable="false">playback_mode</string>
-    <string name="video_zoom_level" translatable="false">video_zoom_level</string>
-    <string name="video_start_ms" translatable="false">video_start_ms</string>
-    <string name="video_end_ms" translatable="false">video_end_ms</string>
-
-    <string name="default_video_filename" translatable="false">zombillie_default.mp4</string>
-    <string name="profile_image_content_description">Profilowe dewelopera</string>
-    <string name="github_profile_text"><a href="https://github.com/maocide/">GitHub: maocide</a></string>
     <string name="github_profile_url" translatable="false">https://github.com/maocide/</string>
-    <string name="license_text"><a href="https://www.gnu.org/licenses/gpl-3.0.en.html">Na licencji GNU GPL v3.0</a></string>
     <string name="license_url" translatable="false">https://www.gnu.org/licenses/gpl-3.0.en.html</string>
-
-    <string name="about_header_story">Historia kryjąca się za nazwą</string>
-    <string name="about_story_content">To nie jest tylko sprytna gra słów o <b>live</b> wallpaper (żywej tapecie). Nazwa <b>UndeadWallpaper</b> ma znaczenie osobiste. Po długiej, przymusowej przerwie od programowania, ten projekt był pierwszym znakiem życia — momentem, w którym pogrzebana pasja powróciła na powierzchnię. Ta aplikacja nie jest tylko <b>live</b>; jest symbolem programisty powracającego z martwych. Jest <b>undead</b> (nieumarła), ponieważ niektóre rzeczy są po prostu zbyt uparte, by umrzeć.</string>
     <string name="about_header_features">Funkcje aplikacji</string>
     <string name="about_feature_loops">• Płynne pętle: Zamienia dowolne wideo na telefonie w idealną animowaną tapetę bez zacięć.</string>
     <string name="about_feature_freedom">• Pełna wolność: <b>Zero</b> reklam, <b>zero</b> mikropłatności, <b>zero</b> kompromisów. <b>Nigdy</b>.</string>
@@ -70,23 +51,16 @@
 
     <string name="status_bar_icons_label">Ikony paska stanu</string>
     <string name="status_bar_auto">Auto</string>
-    <string name="status_bar_white_icons">Białe</string>
-    <string name="status_bar_black_icons">Czarne</string>
 
     <!-- UI Headers & Sections -->
-    <string name="custom_settings_header">Ustawienia Niestandardowe</string>
-    <string name="importing_video">Infestowanie nowych plików</string>
-    <string name="preparing_assets">Przebudzenie nieumarłych</string>
+    <string name="importing_video">Importowanie wideo…</string>
     <string name="positioning_header">Pozycja</string>
     <string name="color_header">Kolor</string>
-    <string name="general_header">Główne</string>
-    <string name="global_settings_header">Ustawienia Globalne</string>
     <string name="debug_options_header">Opcje debugowania</string>
     <string name="debug_logging_description">Zapisuj logi błędów w pamięci urządzenia. Zaleca się zostawić tę opcję wyłączoną, chyba że występują problemy.</string>
     <string name="debug_enable_logging">Włącz logowanie do pliku</string>
     <string name="debug_clear_log">Wyczyść Logi</string>
     <string name="debug_share_log">Udostępnij Logi</string>
-    <string name="breadcrumb_placeholder" translatable="false">Zoom, Pan, Rot</string>
 
     <string name="start_time_label">Gdy Widoczne</string>
     <string name="start_time_resume">Wznów</string>
@@ -96,9 +70,6 @@
     <string name="breadcrumb_zoom">Przybliżenie</string>
     <string name="breadcrumb_pan">Przesunięcie</string>
     <string name="breadcrumb_rotation">Obrócenie</string>
-    <string name="breadcrumb_brightness">Jasność</string>
-    <string name="breadcrumb_contrast">Kontrast</string>
-    <string name="breadcrumb_saturation">Nasycenie</string>
     <string name="breadcrumb_colors">Kolor</string>
     <string name="breadcrumb_more">+%1$d więcej</string>
 
@@ -108,7 +79,7 @@
     <string name="cancel">Anuluj</string>
 
     <string name="battery_warning_title">Zezwalaj Na Działanie W Tle</string>
-    <string name="battery_warning_desc">Pozwól Undead Wallpaper działać w tle, aby system jej nie wyłączał.</string>
+    <string name="battery_warning_desc">Pozwól Tapeta wideo działać w tle, aby system jej nie wyłączał.</string>
     <string name="battery_warning_btn">Napraw</string>
     <string name="battery_instruction_step_1">1. Otwórz ustawienia baterii</string>
     <string name="battery_instruction_step_2">2. Tapnij Zezwalaj na użycie w tle</string>
@@ -126,7 +97,6 @@
     <string name="log_cleared_toast">Logi usunięte</string>
 
     <!-- Parallax -->
-    <string name="parallax_icon_description">Paralaksa</string>
     <string name="parallax_card_title">Paralaksa</string>
     <string name="parallax_toggle_label">Paralaksa ekranu głównego</string>
     <string name="parallax_description">Przesuwa wideo podczas przewijania stron. Zbliż nieco wideo, aby ukryć czarne krawędzie. Uwaga: funkcja może nie być obsługiwana przez niektóre niestandardowe launchery.</string>
@@ -140,7 +110,4 @@
     <string name="error_file_too_large">Wybrany film przekracza limit 500 MB.</string>
     <string name="warning_status_bar_oem">Może nie być obsługiwane przez wszystkie programy uruchamiające.</string>
 
-    <!-- Undead Affects -->
-    <string name="undead_affects_description">Reakcje fizyczne wywoływane kontaktem z powierzchnią ekranu głównego.</string>
-    <string name="undead_affects_haptics_description">Reakcja wibracyjna przy kontakcie fizycznym.</string>
 </resources>

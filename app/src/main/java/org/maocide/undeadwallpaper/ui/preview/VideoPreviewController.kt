@@ -1,16 +1,11 @@
 package org.maocide.undeadwallpaper.ui.preview
 
+import android.content.Context
 import android.graphics.SurfaceTexture
-import android.net.Uri
-import android.view.Gravity
 import android.view.TextureView
-import android.view.View
-import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
-import androidx.core.view.doOnLayout
-import androidx.core.view.updateLayoutParams
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -20,73 +15,59 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.upstream.DefaultAllocator
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.maocide.undeadwallpaper.BuildConfig
 import org.maocide.undeadwallpaper.R
 import org.maocide.undeadwallpaper.data.PreferencesManager
-import org.maocide.undeadwallpaper.data.VideoFileManager
-import org.maocide.undeadwallpaper.databinding.FragmentSettingsBinding
-import org.maocide.undeadwallpaper.utils.BlurHelper
-import org.maocide.undeadwallpaper.utils.DisplayGeometryHelper
+import org.maocide.undeadwallpaper.model.VideoSettings
+import org.maocide.undeadwallpaper.model.WallpaperSlot
 import org.maocide.undeadwallpaper.utils.FileLogger
-import java.io.File
 import java.io.FileNotFoundException
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Controller governing the video preview surface, OpenGL ES [PreviewVideoRenderer],
- * and Media3 [ExoPlayer] lifecycle inside SettingsFragment.
+ * and Media3 [ExoPlayer] lifecycle for the Compose preview card.
  *
- * Strictly decoupled from [FloatingPreviewController] (which manages 2D card container
- * scroll physics and floating animations).
+ * Decoupled from any View binding: the Compose layer owns a [TextureView] inside an
+ * `AndroidView` and calls [bind] / [unbind] and [onResume] / [onPause] from its
+ * lifecycle effects. Playback is muted and looping.
+ *
+ * Transforms are slot-aware: settings are always read with
+ * `(getSelectedSlot(), fileName)` so tuning one slot never leaks into another.
  */
 @OptIn(UnstableApi::class)
 class VideoPreviewController(
-    private val binding: FragmentSettingsBinding,
+    private val context: Context,
     private val preferencesManager: PreferencesManager,
-    private val videoFileManager: VideoFileManager,
     private val coroutineScope: CoroutineScope,
     private val previewFsm: PreviewFsm,
-    private val getSelectedVideoUri: () -> Uri?,
-    private val onVideoMigrated: (Uri) -> Unit
+    private val getSelectedVideoUri: () -> android.net.Uri?,
+    private val getSelectedSlot: () -> WallpaperSlot = { WallpaperSlot.HOME_LIGHT },
+    private val onVideoMigrated: (android.net.Uri) -> Unit = {}
 ) {
     private val tag = "VideoPreviewController"
 
     private var previewPlayer: ExoPlayer? = null
     private var previewGlRenderer: PreviewVideoRenderer? = null
     private var previewSurfaceAttachmentJob: Job? = null
-    private var blurLoadJob: Job? = null
+    private var textureView: TextureView? = null
     private var isHostResumed: Boolean = false
-
-    private val layoutChangeListener =
-        View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            val width = right - left
-            val height = bottom - top
-            if (width > 0 && height > 0 && (width != oldRight - oldLeft || height != oldBottom - oldTop)) {
-                binding.previewFrameContainer.post {
-                    updateSurfaceDimensions()
-                }
-            }
-        }
 
     val needsRecovery: Boolean
         get() = previewPlayer == null || previewPlayer?.playerError != null
 
-    fun setup() {
-        binding.videoPreviewContainer.addOnLayoutChangeListener(layoutChangeListener)
-        binding.videoPreviewContainer.doOnLayout {
-            updateSurfaceDimensions()
-        }
-
-        binding.videoPreview.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+    /**
+     * Attaches this controller to [view] (called from the Compose `AndroidView`
+     * factory/update). Safe to call repeatedly with the same view.
+     */
+    fun bind(view: TextureView) {
+        if (textureView === view) return
+        textureView = view
+        view.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                 if (!isHostResumed) return
                 ensureGlRenderer().onSurfaceAvailable(surface, width, height)
@@ -107,36 +88,30 @@ class VideoPreviewController(
                 // No-op
             }
         }
-    }
-
-    fun updateSurfaceDimensions() {
-        val containerWidth = binding.videoPreviewContainer.width
-        val containerHeight = binding.videoPreviewContainer.height
-        if (containerWidth <= 0 || containerHeight <= 0) return
-
-        val resources = binding.root.resources
-        val insetPx = resources.getDimensionPixelSize(R.dimen.preview_phone_frame_inset)
-        val metrics = resources.displayMetrics
-        val screenRatio = DisplayGeometryHelper.getEffectiveAspectRatio(metrics, preferencesManager)
-
-        val (targetWidth, targetHeight) = calculateFrameDimensions(
-            containerWidth = containerWidth,
-            containerHeight = containerHeight,
-            insetPx = insetPx,
-            screenRatio = screenRatio
-        )
-
-        val lp = binding.previewFrameContainer.layoutParams
-        if (lp.width != targetWidth || lp.height != targetHeight) {
-            binding.previewFrameContainer.updateLayoutParams<FrameLayout.LayoutParams> {
-                width = targetWidth
-                height = targetHeight
-                gravity = Gravity.CENTER
+        if (view.isAvailable) {
+            val surface = view.surfaceTexture
+            if (surface != null && isHostResumed) {
+                ensureGlRenderer().onSurfaceAvailable(surface, view.width, view.height)
+                attachPlayerToGlSurface()
             }
         }
     }
 
-    fun loadVideo(uri: Uri) {
+    fun unbind() {
+        textureView?.surfaceTextureListener = null
+        textureView = null
+        cleanup()
+    }
+
+    /** Kept for lifecycle callers; Compose sizing is handled by the container. */
+    fun updateSurfaceDimensions() {
+        val view = textureView ?: return
+        if (view.width > 0 && view.height > 0) {
+            previewGlRenderer?.onSurfaceSizeChanged(view.width, view.height)
+        }
+    }
+
+    fun loadVideo(uri: android.net.Uri) {
         val renderer = ensureGlRenderer()
         val surface = renderer.getVideoSurface()
 
@@ -147,7 +122,6 @@ class VideoPreviewController(
         }
 
         if (player == null) {
-            val context = binding.root.context
             val loadControl = DefaultLoadControl.Builder()
                 .setAllocator(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE))
                 .setBufferDurationsMs(
@@ -176,9 +150,7 @@ class VideoPreviewController(
                         }
 
                         override fun onPlayerError(error: PlaybackException) {
-                            if (BuildConfig.DEBUG) {
-                                FileLogger.e(tag, "ExoPlayer error in preview: ${error.message}", error)
-                            }
+                            FileLogger.e(tag, "ExoPlayer error in preview: ${error.message}", error)
 
                             var isFileNotFound = false
                             var currentCause: Throwable? = error
@@ -191,9 +163,10 @@ class VideoPreviewController(
                             }
 
                             if (isFileNotFound) {
-                                val newUri = preferencesManager.getActiveVideoUri()
+                                val newUri = getSelectedVideoUri()
+                                    ?: preferencesManager.getActiveVideoUri(getSelectedSlot())?.toUri()
                                 if (newUri != null) {
-                                    onVideoMigrated(newUri.toUri())
+                                    onVideoMigrated(newUri)
                                 }
                                 return
                             }
@@ -220,40 +193,10 @@ class VideoPreviewController(
         player.prepare()
 
         refreshTransforms(uri = uri, forceRedraw = false)
-
-        blurLoadJob?.cancel()
-        uri.path?.let { path ->
-            blurLoadJob = coroutineScope.launch {
-                try {
-                    val file = File(path)
-                    if (file.exists()) {
-                        val bitmap = withContext(Dispatchers.IO) {
-                            videoFileManager.getOrLoadThumbnailCached(file)
-                                ?: videoFileManager.getOrGenerateThumbnail(file)
-                        }
-                        if (bitmap != null) {
-                            BlurHelper.applyBlurToImageView(binding.ivVideoBlurBg, bitmap)
-                        }
-                    }
-                } catch (e: Exception) {
-                    if (e is CancellationException) {
-                        throw e // Rethrow to let the coroutine framework handle the cancellation
-                    }
-                    FileLogger.e(tag, "Error loading thumbnail for blurred background", e)
-                }
-            }
-        }
     }
 
-    fun refreshTransforms(uri: Uri? = null, forceRedraw: Boolean = false) {
+    fun refreshTransforms(settings: VideoSettings, forceRedraw: Boolean = false) {
         val renderer = previewGlRenderer ?: return
-        val targetUri = uri
-            ?: getSelectedVideoUri()
-            ?: preferencesManager.getActiveVideoUri()?.toUri()
-            ?: return
-        val fileName = targetUri.lastPathSegment ?: return
-        val settings = preferencesManager.getVideoSettings(fileName)
-
         val w = settings.width ?: 0
         val h = settings.height ?: 0
         if (w > 0 && h > 0) {
@@ -265,7 +208,19 @@ class VideoPreviewController(
         }
     }
 
-    fun onResume(targetUri: Uri?) {
+    fun refreshTransforms(uri: android.net.Uri? = null, forceRedraw: Boolean = false) {
+        val renderer = previewGlRenderer ?: return
+        val targetUri = uri
+            ?: getSelectedVideoUri()
+            ?: preferencesManager.getActiveVideoUri(getSelectedSlot())?.toUri()
+            ?: return
+        val fileName = targetUri.lastPathSegment ?: return
+        val settings = preferencesManager.getVideoSettings(getSelectedSlot(), fileName)
+        refreshTransforms(settings, forceRedraw)
+        renderer.requestRender()
+    }
+
+    fun onResume(targetUri: android.net.Uri?) {
         isHostResumed = true
         previewFsm.processEvent(PreviewFsm.PreviewEvent.HostResumed(true))
         updateSurfaceDimensions()
@@ -283,22 +238,23 @@ class VideoPreviewController(
 
     fun cleanup() {
         isHostResumed = false
-        blurLoadJob?.cancel()
-        blurLoadJob = null
-        binding.videoPreviewContainer.removeOnLayoutChangeListener(layoutChangeListener)
-        binding.videoPreview.surfaceTextureListener = null
+        previewSurfaceAttachmentJob?.cancel()
+        previewSurfaceAttachmentJob = null
+        textureView?.surfaceTextureListener = null
+        textureView = null
         releasePlayer()
         releaseGlRenderer()
     }
 
     private fun ensureGlRenderer(): PreviewVideoRenderer {
         val existing = previewGlRenderer
-        val w = binding.videoPreview.width.takeIf { it > 0 } ?: binding.previewFrameContainer.width
-        val h = binding.videoPreview.height.takeIf { it > 0 } ?: binding.previewFrameContainer.height
+        val view = textureView
+        val w = view?.width?.takeIf { it > 0 } ?: 0
+        val h = view?.height?.takeIf { it > 0 } ?: 0
 
         if (existing != null) {
-            if (binding.videoPreview.isAvailable) {
-                val texture = binding.videoPreview.surfaceTexture
+            if (view?.isAvailable == true) {
+                val texture = view.surfaceTexture
                 if (texture != null) {
                     existing.onSurfaceAvailable(texture, w, h)
                 }
@@ -306,11 +262,11 @@ class VideoPreviewController(
             return existing
         }
 
-        val renderer = PreviewVideoRenderer(binding.root.context.applicationContext)
+        val renderer = PreviewVideoRenderer(context.applicationContext)
         previewGlRenderer = renderer
 
-        if (binding.videoPreview.isAvailable) {
-            val texture = binding.videoPreview.surfaceTexture
+        if (view?.isAvailable == true) {
+            val texture = view.surfaceTexture
             if (texture != null) {
                 renderer.onSurfaceAvailable(texture, w, h)
             }
@@ -359,7 +315,7 @@ class VideoPreviewController(
         private const val PREVIEW_BUFFER_BYTES = 2 * 1024 * 1024
 
         /**
-         * Pure calculation of phone frame dimensions inside the blurred preview container.
+         * Pure calculation of phone frame dimensions inside the preview container.
          * Enforces proportional aspect scaling of [screenRatio] with [insetPx] boundary clearance.
          */
         fun calculateFrameDimensions(
@@ -386,4 +342,3 @@ class VideoPreviewController(
         }
     }
 }
-

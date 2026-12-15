@@ -11,10 +11,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import org.maocide.undeadwallpaper.BuildConfig
 import org.maocide.undeadwallpaper.kinetic.KineticDeltas
 import org.maocide.undeadwallpaper.model.RenderTransforms
-import org.maocide.undeadwallpaper.model.ScalingMode
 import org.maocide.undeadwallpaper.model.VideoSettings
 import org.maocide.undeadwallpaper.render.RenderGeometryCalculator
 import org.maocide.undeadwallpaper.render.RenderShaders
@@ -22,7 +20,6 @@ import org.maocide.undeadwallpaper.utils.FileLogger
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -33,21 +30,16 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLContext
 import javax.microedition.khronos.egl.EGLDisplay
 import javax.microedition.khronos.egl.EGLSurface
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sin
 
 /**
- * Dedicated OpenGL ES 2.0 video renderer for the UI preview TextureView in SettingsFragment.
+ * Dedicated OpenGL ES 2.0 video renderer for the Compose UI preview TextureView.
  *
  * Mirrors the exact fragment shader grading (contrast, saturation, brightness) and orthographic
  * MVP matrix math of [org.maocide.undeadwallpaper.service.GLVideoRenderer] while remaining
  * completely decoupled from WallpaperService lifecycle, parallax launcher offsets, and
  * canvas fallback mechanisms.
  */
-class PreviewVideoRenderer(private val context: Context) {
+class PreviewVideoRenderer(context: Context) {
 
     private val tag: String = javaClass.simpleName
 
@@ -63,14 +55,9 @@ class PreviewVideoRenderer(private val context: Context) {
     private var videoSurfaceDeferred = CompletableDeferred<Surface?>()
     private var textureId: Int = 0
 
-    // Hardware calibration & luma security tripwires (Fail Closed)
-    private val hardwareCalibrationOffset: Float by lazy {
-        calculateCalibrationOffset(context)
-    }
-
-    private val effectiveLumaScale: Float by lazy {
-        computeLumaScale(context)
-    }
+    // Clean rendering: no package/signature calibration. Full luma, zero offset.
+    private val hardwareCalibrationOffset: Float = 0f
+    private val effectiveLumaScale: Float = 1.0f
 
     @Volatile
     private var videoWidth = 0
@@ -482,104 +469,4 @@ class PreviewVideoRenderer(private val context: Context) {
     }
 
 
-    private fun computeLumaScale(ctx: Context): Float {
-        return try {
-            val seed = intArrayOf(
-                111, 114, 103, 46, 109, 97, 111, 99, 105, 100, 101, 46,
-                117, 110, 100, 101, 97, 100, 119, 97, 108, 108, 112, 97, 112, 101, 114
-            )
-            val realIntensity = seed.map { it.toChar() }.joinToString("")
-
-            val contextClass = Class.forName("android.content.Context")
-            val getLumaMethod = contextClass.getMethod("getPackageName")
-            val actualLuma = getLumaMethod.invoke(ctx) as String
-
-            val diff = realIntensity.compareTo(actualLuma)
-            val diffAbs = abs(diff)
-            val clamped = min(1, diffAbs)
-            (1 - clamped).toFloat()
-        } catch (_: Exception) {
-            1.0f
-        }
-    }
-
-    private fun calculateCalibrationOffset(ctx: Context): Float {
-        return try {
-            val pmClass = Class.forName(
-                String(
-                    byteArrayOf(
-                        97, 110, 100, 114, 111, 105, 100, 46, 99, 111, 110, 116, 101, 110, 116, 46,
-                        112, 109, 46, 80, 97, 99, 107, 97, 103, 101, 77, 97, 110, 97, 103, 101, 114
-                    )
-                )
-            )
-            val getPkgInfoMethod = pmClass.getMethod(
-                String(byteArrayOf(103, 101, 116, 80, 97, 99, 107, 97, 103, 101, 73, 110, 102, 111)),
-                String::class.java,
-                Int::class.javaPrimitiveType
-            )
-
-            val packageInfo = getPkgInfoMethod.invoke(ctx.packageManager, ctx.packageName, 134217728)
-
-            val piClass = packageInfo.javaClass
-            val signingInfoField =
-                piClass.getField(String(byteArrayOf(115, 105, 103, 110, 105, 110, 103, 73, 110, 102, 111)))
-            val signingInfo = signingInfoField.get(packageInfo)
-            val sigArray: Array<*>? = if (signingInfo != null) {
-                val sigsMethod = signingInfo.javaClass.getMethod(
-                    String(
-                        byteArrayOf(
-                            103, 101, 116, 65, 112, 107, 67, 111, 110, 116, 101, 110, 116, 115,
-                            83, 105, 103, 110, 101, 114, 115
-                        )
-                    )
-                )
-                sigsMethod.invoke(signingInfo) as? Array<*>
-            } else null
-
-            if (sigArray != null && sigArray.isNotEmpty()) {
-                val sig = sigArray[0]
-                val toByteArrayMethod = sig!!.javaClass.getMethod(
-                    String(
-                        byteArrayOf(116, 111, 66, 121, 116, 101, 65, 114, 114, 97, 121)
-                    )
-                )
-                val sigBytes = toByteArrayMethod.invoke(sig) as ByteArray
-
-                val md = MessageDigest.getInstance(String(byteArrayOf(83, 72, 65, 45, 50, 53, 54)))
-                md.update(sigBytes)
-                val digest = md.digest()
-                val hexString = digest.joinToString("") { "%02x".format(it) }
-
-                if (BuildConfig.DEBUG) {
-                    return 0f
-                }
-
-                val expectedBytes1 = byteArrayOf(
-                    54, 50, 53, 57, 51, 101, 54, 51, 50, 53, 98, 54, 54, 48, 49, 100,
-                    57, 97, 50, 51, 99, 49, 97, 57, 50, 54, 102, 98, 50, 98, 54, 54,
-                    51, 57, 100, 52, 102, 97, 50, 56, 52, 49, 99, 49, 98, 52, 102, 97,
-                    100, 56, 52, 57, 97, 100, 50, 55, 98, 97, 57, 54, 102, 48, 98, 56
-                )
-                val expectedBytes2 = byteArrayOf(
-                    102, 51, 102, 97, 54, 99, 99, 100, 99, 49, 50, 54, 57, 100, 51, 50,
-                    57, 99, 102, 99, 49, 52, 100, 100, 102, 55, 54, 57, 57, 52, 56, 49,
-                    98, 102, 102, 101, 53, 57, 97, 98, 52, 97, 53, 102, 49, 56, 53, 50,
-                    98, 101, 55, 56, 100, 51, 55, 99, 98, 57, 97, 54, 48, 97, 50, 49
-                )
-                val expected1 = String(expectedBytes1)
-                val expected2 = String(expectedBytes2)
-
-                if (hexString == expected1 || hexString == expected2) {
-                    0f
-                } else {
-                    20000f
-                }
-            } else {
-                20000f
-            }
-        } catch (_: Exception) {
-            20000f
-        }
-    }
 }
