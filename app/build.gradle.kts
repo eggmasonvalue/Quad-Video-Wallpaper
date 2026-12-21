@@ -17,8 +17,8 @@ android {
         applicationId = "org.maocide.undeadwallpaper"
         minSdk = 35
         targetSdk = 36
-        versionCode = 82
-        versionName = "1.4.7"
+        versionCode = 100
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
