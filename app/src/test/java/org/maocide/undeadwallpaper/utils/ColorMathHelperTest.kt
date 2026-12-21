@@ -24,7 +24,7 @@ class ColorMathHelperTest {
     }
 
     @Test
-    fun `clear-color attenuation collapses bright solid color to pure 0x00 black when attenuated`() {
+    fun `clear-color synthesis respects solid backdrop, lumaScale, and ambient blur`() {
         val brightMagenta = 0xFFFF00FF.toInt()
         val settings = VideoSettings(
             fileName = "clip.mp4",
@@ -33,30 +33,19 @@ class ColorMathHelperTest {
         )
         val transforms = RenderTransforms()
 
-        // 1. Nominal calibration: lumaScale = 1.0f, calibrationOffset = 0.0f -> full magenta
+        // 1. Nominal lumaScale = 1.0f -> full magenta
         transforms.synthesize(settings, KineticDeltas(), effectiveLumaScale = 1.0f)
-        val cleanCal = ColorMathHelper.computeCalibrationAttenuation(0.0f)
-        assertEquals(1.0f, transforms.clearR * cleanCal, 0.0001f)
-        assertEquals(0.0f, transforms.clearG * cleanCal, 0.0001f)
-        assertEquals(1.0f, transforms.clearB * cleanCal, 0.0001f)
+        assertEquals(1.0f, transforms.clearR, 0.0001f)
+        assertEquals(0.0f, transforms.clearG, 0.0001f)
+        assertEquals(1.0f, transforms.clearB, 0.0001f)
 
-        // 2. Zero lumaScale (lumaScale = 0.0f, calibrationOffset = 0.0f)
+        // 2. Zero lumaScale -> black clear color
         transforms.synthesize(settings, KineticDeltas(), effectiveLumaScale = 0.0f)
-        assertEquals(0.0f, transforms.clearR * cleanCal, 0.0f)
-        assertEquals(0.0f, transforms.clearG * cleanCal, 0.0f)
-        assertEquals(0.0f, transforms.clearB * cleanCal, 0.0f)
+        assertEquals(0.0f, transforms.clearR, 0.0f)
+        assertEquals(0.0f, transforms.clearG, 0.0f)
+        assertEquals(0.0f, transforms.clearB, 0.0f)
 
-        // 3. Large calibration offset (lumaScale = 1.0f, calibrationOffset = 20000.0f)
-        transforms.synthesize(settings, KineticDeltas(), effectiveLumaScale = 1.0f)
-        val offsetCal = ColorMathHelper.computeCalibrationAttenuation(20000.0f)
-        val r8Bit = (transforms.clearR * offsetCal * 255.0f).roundToInt()
-        val g8Bit = (transforms.clearG * offsetCal * 255.0f).roundToInt()
-        val b8Bit = (transforms.clearB * offsetCal * 255.0f).roundToInt()
-        assertEquals("Large calibration offset must quantize red channel to 0x00", 0, r8Bit)
-        assertEquals("Large calibration offset must quantize green channel to 0x00", 0, g8Bit)
-        assertEquals("Large calibration offset must quantize blue channel to 0x00", 0, b8Bit)
-
-        // 4. AMBIENT_BLUR mode always synthesizes zero clear color
+        // 3. AMBIENT_BLUR mode always synthesizes zero clear color
         val ambientSettings = settings.copy(backdropMode = BackdropMode.AMBIENT_BLUR)
         transforms.synthesize(ambientSettings, KineticDeltas(), effectiveLumaScale = 1.0f)
         assertEquals(0.0f, transforms.clearR, 0.0f)

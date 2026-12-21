@@ -1,14 +1,23 @@
 package org.maocide.undeadwallpaper.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -21,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
@@ -29,15 +39,26 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.maocide.undeadwallpaper.R
+import org.maocide.undeadwallpaper.model.BackdropMode
 import org.maocide.undeadwallpaper.model.ScalingMode
 import org.maocide.undeadwallpaper.model.VideoSettings
+import org.maocide.undeadwallpaper.utils.ColorMathHelper
 import java.util.Locale
 import kotlin.math.abs
 
@@ -246,6 +267,109 @@ fun VideoSettingsSheet(
                 onFinished = { onPersist(current) }
             )
 
+            HorizontalDivider()
+            Spacer(Modifier.height(8.dp))
+
+            // Theme section ported from upstream v1.5.1 (Theme tab): backdrop canvas
+            // mode + solid color, and the Material You accent override. The engine,
+            // preview and persistence layers already support both fields; this is
+            // the fork's Compose equivalent of upstream's ThemeSettingsController.
+            Text(
+                text = stringResource(R.string.theme_header),
+                style = MaterialTheme.typography.titleMedium
+            )
+            Spacer(Modifier.height(8.dp))
+
+            SectionLabel(stringResource(R.string.backdrop_label))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                ToggleButton(
+                    checked = settings.backdropMode == BackdropMode.AMBIENT_BLUR,
+                    onCheckedChange = { checked ->
+                        if (checked) {
+                            onPersist(current.copy(backdropMode = BackdropMode.AMBIENT_BLUR))
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(stringResource(R.string.backdrop_mode_ambient), maxLines = 1)
+                }
+                ToggleButton(
+                    checked = settings.backdropMode == BackdropMode.SOLID_COLOR,
+                    onCheckedChange = { checked ->
+                        if (checked) {
+                            onPersist(current.copy(backdropMode = BackdropMode.SOLID_COLOR))
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(stringResource(R.string.backdrop_mode_solid), maxLines = 1)
+                }
+            }
+            if (settings.backdropMode == BackdropMode.SOLID_COLOR) {
+                Spacer(Modifier.height(8.dp))
+                SpectrumColorPicker(
+                    color = settings.backdropColor,
+                    resetKey = Triple(settings.fileName, settings.slot.name, resetNonce),
+                    onColorChanged = { color ->
+                        onSettingsChangedLocally(
+                            current.copy(
+                                backdropMode = BackdropMode.SOLID_COLOR,
+                                backdropColor = color
+                            )
+                        )
+                    },
+                    onFinished = { color ->
+                        onPersist(
+                            current.copy(
+                                backdropMode = BackdropMode.SOLID_COLOR,
+                                backdropColor = color
+                            )
+                        )
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            SectionLabel(stringResource(R.string.accent_label))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                ToggleButton(
+                    checked = settings.customAccentColor == null,
+                    onCheckedChange = { checked ->
+                        if (checked) onPersist(current.copy(customAccentColor = null))
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(stringResource(R.string.accent_mode_auto), maxLines = 1)
+                }
+                ToggleButton(
+                    checked = settings.customAccentColor != null,
+                    onCheckedChange = { checked ->
+                        if (checked) {
+                            val initialAccent = current.customAccentColor
+                                ?: current.primaryColor
+                                ?: ColorMathHelper.DEFAULT_CUSTOM_ACCENT_COLOR
+                            onPersist(current.copy(customAccentColor = initialAccent))
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(stringResource(R.string.accent_mode_custom), maxLines = 1)
+                }
+            }
+            settings.customAccentColor?.let { accentColor ->
+                Spacer(Modifier.height(8.dp))
+                SpectrumColorPicker(
+                    color = accentColor,
+                    resetKey = Triple(settings.fileName, settings.slot.name, resetNonce),
+                    onColorChanged = { color ->
+                        onSettingsChangedLocally(current.copy(customAccentColor = color))
+                    },
+                    onFinished = { color ->
+                        onPersist(current.copy(customAccentColor = color))
+                    }
+                )
+            }
+
             Spacer(Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -326,6 +450,138 @@ private fun TransformSlider(
             onValueChangeFinished = onFinished,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+/**
+ * Compose equivalent of upstream's 2D `ColorSpectrumView` + hex binding, built
+ * directly on [ColorMathHelper]'s tested spectrum mapping (x = hue sweep,
+ * y = white → pure hue → black) so picked colors match upstream exactly:
+ * - dragging/tapping updates [onColorChanged] live; [onFinished] fires on
+ *   drag end / tap / completed hex entry with the final color;
+ * - local color/hex state re-seeds per [resetKey] (video + slot + reset nonce);
+ * - the hex field only commits once [ColorMathHelper.parseHexOrNull] accepts
+ *   the full 6-digit value, mirroring upstream's two-way hex binding.
+ */
+@Composable
+private fun SpectrumColorPicker(
+    color: Int,
+    resetKey: Triple<String, String, Int>,
+    onColorChanged: (Int) -> Unit,
+    onFinished: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var localColor by remember(resetKey) { mutableIntStateOf(color) }
+    var hexText by remember(resetKey) { mutableStateOf(ColorMathHelper.formatHex(color)) }
+    val currentOnColorChanged by rememberUpdatedState(onColorChanged)
+    val currentOnFinished by rememberUpdatedState(onFinished)
+
+    fun applyColor(newColor: Int) {
+        localColor = newColor
+        hexText = ColorMathHelper.formatHex(newColor)
+        currentOnColorChanged(newColor)
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(120.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .pointerInput(resetKey) {
+                    detectTapGestures { offset ->
+                        val picked = ColorMathHelper.spectrumCoordinatesToArgb(
+                            xNorm = offset.x / size.width.coerceAtLeast(1),
+                            yNorm = offset.y / size.height.coerceAtLeast(1)
+                        )
+                        applyColor(picked)
+                        currentOnFinished(picked)
+                    }
+                }
+                .pointerInput(resetKey) {
+                    detectDragGestures(
+                        onDragStart = { offset ->
+                            applyColor(
+                                ColorMathHelper.spectrumCoordinatesToArgb(
+                                    xNorm = offset.x / size.width.coerceAtLeast(1),
+                                    yNorm = offset.y / size.height.coerceAtLeast(1)
+                                )
+                            )
+                        },
+                        onDragEnd = { currentOnFinished(localColor) }
+                    ) { change, _ ->
+                        applyColor(
+                            ColorMathHelper.spectrumCoordinatesToArgb(
+                                xNorm = change.position.x / size.width.coerceAtLeast(1),
+                                yNorm = change.position.y / size.height.coerceAtLeast(1)
+                            )
+                        )
+                        change.consume()
+                    }
+                }
+        ) {
+            val (xNorm, yNorm) = ColorMathHelper.argbToSpectrumCoordinates(localColor)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                // Pure-hue stops at the spectrum midline, then the same
+                // white → transparent → black vertical wash the GPU mapping uses.
+                val hueStops = (0..12).map { step ->
+                    Color(ColorMathHelper.spectrumCoordinatesToArgb(step / 12f, 0.5f))
+                }
+                drawRect(brush = Brush.horizontalGradient(hueStops))
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.White, Color.Transparent, Color.Black)
+                    )
+                )
+                val center = Offset(xNorm * size.width, yNorm * size.height)
+                val radius = size.height * 0.09f
+                drawCircle(
+                    color = Color.Black,
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = radius * 0.45f)
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = radius * 0.28f)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(localColor))
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outline,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+            )
+            OutlinedTextField(
+                value = hexText,
+                onValueChange = { input ->
+                    hexText = input
+                    ColorMathHelper.parseHexOrNull(input)?.let { parsed ->
+                        localColor = parsed
+                        onColorChanged(parsed)
+                        onFinished(parsed)
+                    }
+                },
+                label = { Text(stringResource(R.string.hex_color_hint)) },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 

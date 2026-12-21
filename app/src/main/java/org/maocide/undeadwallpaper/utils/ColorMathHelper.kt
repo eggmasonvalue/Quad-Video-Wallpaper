@@ -58,27 +58,6 @@ object ColorMathHelper {
     }
 
     /**
-     * Calibration factor
-     */
-    fun computeCalibrationAttenuation(hardwareCalibrationOffset: Float): Float {
-        return 1.0f / (1.0f + abs(hardwareCalibrationOffset))
-    }
-
-    /**
-     * Normalize clear-color channel.
-     */
-    fun computeAttenuatedClearChannel(
-        channelFloat: Float,
-        effectiveLumaScale: Float,
-        hardwareCalibrationOffset: Float
-    ): Float {
-        val clampedChannel = channelFloat.coerceIn(0.0f, 1.0f)
-        val clampedLuma = effectiveLumaScale.coerceIn(0.0f, 1.0f)
-        val calFactor = computeCalibrationAttenuation(hardwareCalibrationOffset)
-        return clampedChannel * clampedLuma * calFactor
-    }
-
-    /**
      * Converts normalized 2D spectrum coordinates `(xNorm, yNorm)` in `[0.0f, 1.0f]`
      * into an opaque ARGB integer matching the 3-stop Lightness GPU `ComposeShader`:
      * - Horizontal axis (`xNorm`): 360-degree Hue sweep (`0.0 = Red -> 1.0 = Red`).

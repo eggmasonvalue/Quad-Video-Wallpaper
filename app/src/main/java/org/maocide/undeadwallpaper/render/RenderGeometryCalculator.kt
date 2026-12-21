@@ -104,10 +104,9 @@ object RenderGeometryCalculator {
         positionX: Float,
         positionY: Float,
         targetWidth: Float,
-        targetHeight: Float,
-        hardwareCalibrationOffset: Float
+        targetHeight: Float
     ): Pair<Float, Float> {
-        val transX = positionX * (targetWidth / 2f) + hardwareCalibrationOffset
+        val transX = positionX * (targetWidth / 2f)
         val transY = -positionY * (targetHeight / 2f)
         return Pair(transX, transY)
     }
@@ -115,7 +114,6 @@ object RenderGeometryCalculator {
     /**
      * Computes the combined 4x4 Orthographic Model-View-Projection (MVP) matrix for OpenGL ES 2.0.
      *
-     * Zero-Compromise Contract: [hardwareCalibrationOffset] is mandatory.
      * Zero-GC Contract: [scratchProjectionMatrix] and [scratchViewMatrix] must be 16-element FloatArrays
      * allocated once by the caller and reused on every frame.
      */
@@ -128,7 +126,6 @@ object RenderGeometryCalculator {
         logicalScreenWidth: Int,
         logicalScreenHeight: Int,
         transforms: RenderTransforms,
-        hardwareCalibrationOffset: Float,
         scratchProjectionMatrix: FloatArray,
         scratchViewMatrix: FloatArray
     ) {
@@ -137,7 +134,6 @@ object RenderGeometryCalculator {
             videoWidth == 0 || videoHeight == 0
         ) {
             GlMatrix.setIdentityM(outMvpMatrix, 0)
-            GlMatrix.translateM(outMvpMatrix, 0, hardwareCalibrationOffset, 0f, 0f)
             return
         }
 
@@ -170,7 +166,7 @@ object RenderGeometryCalculator {
         // Build View / Model Matrix
         GlMatrix.setIdentityM(scratchViewMatrix, 0)
 
-        // Translation: User Translation + Parallax Translation + Hardware Calibration Offset
+        // Translation: User Translation + Parallax Translation
         val userTransPx = transforms.translateX * (logicalScreenWidth / 2f)
         val parallaxTransPx = calculateParallaxTranslation(
             transforms.parallaxX,
@@ -178,7 +174,7 @@ object RenderGeometryCalculator {
             globalScaleX,
             logicalScreenWidth.toFloat()
         )
-        val transX = userTransPx + parallaxTransPx + hardwareCalibrationOffset
+        val transX = userTransPx + parallaxTransPx
         val transY = transforms.translateY * (logicalScreenHeight / 2f)
         GlMatrix.translateM(scratchViewMatrix, 0, transX, transY, 0f)
 
@@ -206,8 +202,6 @@ object RenderGeometryCalculator {
      * Because any 2D affine transformation of a rectangle is convex, the transformed video quad
      * covers the viewport rectangle [-viewportWidth/2, +viewportWidth/2] x [-viewportHeight/2, +viewportHeight/2]
      * if and only if all 4 viewport corners map inside the unrotated video bounds [-videoWidth/2, +videoWidth/2] x [-videoHeight/2, +videoHeight/2].
-     *
-     * Zero-Compromise Contract: [hardwareCalibrationOffset] is mandatory.
      */
     fun isViewportFullyOccluded(
         videoWidth: Int,
@@ -216,8 +210,7 @@ object RenderGeometryCalculator {
         viewportHeight: Int,
         logicalScreenWidth: Int,
         logicalScreenHeight: Int,
-        transforms: RenderTransforms,
-        hardwareCalibrationOffset: Float
+        transforms: RenderTransforms
     ): Boolean {
         if (logicalScreenWidth <= 0 || logicalScreenHeight <= 0 ||
             viewportWidth <= 0 || viewportHeight <= 0 ||
@@ -251,7 +244,7 @@ object RenderGeometryCalculator {
             globalScaleX,
             logicalScreenWidth.toFloat()
         )
-        val transX = userTransPx + parallaxTransPx + hardwareCalibrationOffset
+        val transX = userTransPx + parallaxTransPx
         val transY = transforms.translateY * (logicalScreenHeight / 2f)
 
         // Inverse rotation of (rotation = -transforms.rotation) is +transforms.rotation
@@ -319,8 +312,7 @@ object RenderGeometryCalculator {
             viewportHeight = viewportHeight,
             logicalScreenWidth = viewportWidth,
             logicalScreenHeight = viewportHeight,
-            transforms = transforms,
-            hardwareCalibrationOffset = 0f
+            transforms = transforms
         )
     }
 
@@ -328,7 +320,6 @@ object RenderGeometryCalculator {
      * Pure 2D Android [Matrix] equivalent of [computeMvpMatrix].
      *
      * Translates OpenGL NDC center-origin math into Android View pixel matrix space.
-     * Zero-Compromise Contract: [hardwareCalibrationOffset] is mandatory.
      */
     fun computeCanvasMatrix(
         bmpWidth: Float,
@@ -336,7 +327,6 @@ object RenderGeometryCalculator {
         viewWidth: Float,
         viewHeight: Float,
         transforms: RenderTransforms,
-        hardwareCalibrationOffset: Float,
         outMatrix: Matrix = Matrix()
     ): Matrix {
         outMatrix.reset()
@@ -376,8 +366,7 @@ object RenderGeometryCalculator {
             transforms.translateX,
             transforms.translateY,
             viewWidth,
-            viewHeight,
-            hardwareCalibrationOffset
+            viewHeight
         )
         outMatrix.postTranslate(transX, transY)
 

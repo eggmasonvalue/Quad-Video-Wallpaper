@@ -156,4 +156,13 @@
     <string name="share_log_cancel">Cancel</string>
     <string name="share_log_intent_title">Share debug log</string>
     <string name="log_cleared_toast">Log file cleared</string>
+    <string name="breadcrumb_accent">Accent</string>
+    <string name="theme_header">Theme</string>
+    <string name="backdrop_label">Backdrop Canvas</string>
+    <string name="backdrop_mode_ambient">Ambient Blur</string>
+    <string name="backdrop_mode_solid">Solid Color</string>
+    <string name="accent_label">Material You Accent</string>
+    <string name="accent_mode_auto">Auto Palette</string>
+    <string name="accent_mode_custom">Custom Color</string>
+    <string name="hex_color_hint" translatable="false">#RRGGBB</string>
 </resources>

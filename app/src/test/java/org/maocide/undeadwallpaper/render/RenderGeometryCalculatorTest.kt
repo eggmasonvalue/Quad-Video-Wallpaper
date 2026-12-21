@@ -118,34 +118,20 @@ class RenderGeometryCalculatorTest {
     }
 
     @Test
-    fun testCalculateTranslation_canvasConventionAndSecurityTripwire() {
+    fun testCalculateTranslation_canvasConvention() {
         val targetWidth = 1000f
         val targetHeight = 2000f
 
-        // Normal calibrated state (hardwareCalibrationOffset = 0f)
         val (transX, transY) = RenderGeometryCalculator.calculateTranslation(
             positionX = 0.5f,
             positionY = 0.5f,
             targetWidth = targetWidth,
-            targetHeight = targetHeight,
-            hardwareCalibrationOffset = 0f
+            targetHeight = targetHeight
         )
         // positionX * (1000 / 2) = 250px
         assertEquals(250f, transX, delta)
         // -positionY * (2000 / 2) = -500px (Canvas Y inverted from GL)
         assertEquals(-500f, transY, delta)
-
-        // SECURITY AUDIT: Tampered signature trigger (+20000f offset)
-        // Must translate X exactly 20,000 pixels off-screen (Fail-Closed)
-        val (transXTamper, transYTamper) = RenderGeometryCalculator.calculateTranslation(
-            positionX = 0f,
-            positionY = 0f,
-            targetWidth = targetWidth,
-            targetHeight = targetHeight,
-            hardwareCalibrationOffset = 20000f
-        )
-        assertEquals(20000f, transXTamper, delta)
-        assertEquals(0f, transYTamper, delta)
     }
 
     @Test
@@ -159,7 +145,7 @@ class RenderGeometryCalculatorTest {
         val fillDefault = RenderTransforms(scalingMode = ScalingMode.FILL, zoom = 1.0f)
         org.junit.Assert.assertTrue(
             RenderGeometryCalculator.isViewportFullyOccluded(
-                videoW, videoH, screenW, screenH, screenW, screenH, fillDefault, 0f
+                videoW, videoH, screenW, screenH, screenW, screenH, fillDefault
             )
         )
 
@@ -167,7 +153,7 @@ class RenderGeometryCalculatorTest {
         val fillZoomOut = RenderTransforms(scalingMode = ScalingMode.FILL, zoom = 0.85f)
         org.junit.Assert.assertFalse(
             RenderGeometryCalculator.isViewportFullyOccluded(
-                videoW, videoH, screenW, screenH, screenW, screenH, fillZoomOut, 0f
+                videoW, videoH, screenW, screenH, screenW, screenH, fillZoomOut
             )
         )
 
@@ -175,7 +161,7 @@ class RenderGeometryCalculatorTest {
         val fillPanned = RenderTransforms(scalingMode = ScalingMode.FILL, zoom = 1.0f, translateY = 0.1f)
         org.junit.Assert.assertFalse(
             RenderGeometryCalculator.isViewportFullyOccluded(
-                videoW, videoH, screenW, screenH, screenW, screenH, fillPanned, 0f
+                videoW, videoH, screenW, screenH, screenW, screenH, fillPanned
             )
         )
 
@@ -184,13 +170,13 @@ class RenderGeometryCalculatorTest {
         val fillSlightPanX = RenderTransforms(scalingMode = ScalingMode.FILL, zoom = 1.0f, translateX = 0.1f)
         org.junit.Assert.assertTrue(
             RenderGeometryCalculator.isViewportFullyOccluded(
-                videoW, videoH, screenW, screenH, screenW, screenH, fillSlightPanX, 0f
+                videoW, videoH, screenW, screenH, screenW, screenH, fillSlightPanX
             )
         )
     }
 
     @Test
-    fun testIsViewportFullyOccluded_fitModeAndRotationAndSecurityGate() {
+    fun testIsViewportFullyOccluded_fitModeAndRotation() {
         val videoW = 1920
         val videoH = 1080
         val screenW = 1080
@@ -200,7 +186,7 @@ class RenderGeometryCalculatorTest {
         val fitDefault = RenderTransforms(scalingMode = ScalingMode.FIT, zoom = 1.0f)
         org.junit.Assert.assertFalse(
             RenderGeometryCalculator.isViewportFullyOccluded(
-                videoW, videoH, screenW, screenH, screenW, screenH, fitDefault, 0f
+                videoW, videoH, screenW, screenH, screenW, screenH, fitDefault
             )
         )
 
@@ -208,7 +194,7 @@ class RenderGeometryCalculatorTest {
         val fitZoomedIn = RenderTransforms(scalingMode = ScalingMode.FIT, zoom = 4.0f)
         org.junit.Assert.assertTrue(
             RenderGeometryCalculator.isViewportFullyOccluded(
-                videoW, videoH, screenW, screenH, screenW, screenH, fitZoomedIn, 0f
+                videoW, videoH, screenW, screenH, screenW, screenH, fitZoomedIn
             )
         )
 
@@ -216,7 +202,7 @@ class RenderGeometryCalculatorTest {
         val fillRotated15 = RenderTransforms(scalingMode = ScalingMode.FILL, zoom = 1.0f, rotation = 15f)
         org.junit.Assert.assertFalse(
             RenderGeometryCalculator.isViewportFullyOccluded(
-                1080, 1920, screenW, screenH, screenW, screenH, fillRotated15, 0f
+                1080, 1920, screenW, screenH, screenW, screenH, fillRotated15
             )
         )
 
@@ -224,15 +210,7 @@ class RenderGeometryCalculatorTest {
         val fillRotated90 = RenderTransforms(scalingMode = ScalingMode.FILL, zoom = 1.0f, rotation = 90f)
         org.junit.Assert.assertTrue(
             RenderGeometryCalculator.isViewportFullyOccluded(
-                videoW, videoH, screenW, screenH, screenW, screenH, fillRotated90, 0f
-            )
-        )
-
-        // 5. Large horizontal calibration offset (+20000f) -> video shifted off-screen -> false
-        val fillOffset = RenderTransforms(scalingMode = ScalingMode.FILL, zoom = 1.0f)
-        org.junit.Assert.assertFalse(
-            RenderGeometryCalculator.isViewportFullyOccluded(
-                1080, 1920, screenW, screenH, screenW, screenH, fillOffset, 20000f
+                videoW, videoH, screenW, screenH, screenW, screenH, fillRotated90
             )
         )
     }

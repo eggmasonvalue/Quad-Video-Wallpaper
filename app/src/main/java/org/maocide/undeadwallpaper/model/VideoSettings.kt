@@ -83,6 +83,9 @@ data class VideoSettings(
         if (backdropMode != defaultSettings.backdropMode) {
             changedLabels.add(context.getString(R.string.breadcrumb_backdrop))
         }
+        if (customAccentColor != defaultSettings.customAccentColor) {
+            changedLabels.add(context.getString(R.string.breadcrumb_accent))
+        }
 
         if (changedLabels.isEmpty()) {
             return null
