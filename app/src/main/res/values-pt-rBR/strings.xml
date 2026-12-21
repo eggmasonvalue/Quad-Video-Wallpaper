@@ -101,4 +101,12 @@
     <string name="flip_vertical">Vertical</string>
     <string name="error_file_too_large">O vídeo selecionado excede o limite de 500 MB.</string>
 
+    <string name="breadcrumb_accent">Destaque</string>
+    <string name="theme_header">Tema</string>
+    <string name="backdrop_label">Tela de fundo</string>
+    <string name="backdrop_mode_ambient">Desfoque ambiente</string>
+    <string name="backdrop_mode_solid">Cor sólida</string>
+    <string name="accent_label">Destaque Material You</string>
+    <string name="accent_mode_auto">Paleta automática</string>
+    <string name="accent_mode_custom">Cor personalizada</string>
 </resources>

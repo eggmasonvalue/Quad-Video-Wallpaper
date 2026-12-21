@@ -132,6 +132,24 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
          * - other visual transforms (scale/pan/zoom/rotation/flip) -> video-settings event only;
          * - metadata-only -> no events.
          */
+        /**
+         * Slot-scoped adaptation of upstream v1.5.1 `resolveVerifiedAnchorFileName`:
+         * returns [storedFileName] only when it is a plain file name (no separators,
+         * no dot segments) present in [slotPlaylistFileNames]; otherwise null.
+         * The slot blob stores file names rather than raw URIs, so no URI parsing
+         * is needed — but membership verification still guards against a stale or
+         * tampered anchor pointing the color source at an unlisted file.
+         */
+        internal fun resolveVerifiedSlotFileName(
+            storedFileName: String?,
+            slotPlaylistFileNames: Collection<String>
+        ): String? {
+            if (storedFileName.isNullOrBlank() || storedFileName == "null") return null
+            if (storedFileName == "." || storedFileName == "..") return null
+            if (storedFileName.contains('/') || storedFileName.contains('\\')) return null
+            return storedFileName.takeIf { it in slotPlaylistFileNames }
+        }
+
         internal fun classifyVideoSettingsChange(
             previous: VideoSettings,
             updated: VideoSettings,
@@ -463,7 +481,13 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
         } catch (_: Exception) {
             null
         }
-        return segment?.takeIf { it.isNotBlank() && it != "null" }
+        // Reject separators/dot segments: a decoded last segment may still carry
+        // an encoded '/' (%2F) or '\\', and ".." must never escape the videos dir
+        // when the name is later resolved via File(videosDir, fileName).
+        return segment?.takeIf {
+            it.isNotBlank() && it != "null" && it != "." && it != ".." &&
+                !it.contains('/') && !it.contains('\\')
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -642,9 +666,21 @@ class PreferencesManager(private val context: Context, prefsName: String = PREFS
     fun getActiveVideoUri(slot: WallpaperSlot): String? =
         getActiveVideoFileName(slot)?.let { uriStringForFileName(it) }
 
-    fun getAnchorVideoFileName(slot: WallpaperSlot): String? {
-        val state = getSlotState(slot)
-        return state.anchorVideoFileName ?: state.activeVideoFileName
+    fun getAnchorVideoFileName(slot: WallpaperSlot): String? = synchronized(prefsLock) {
+        if (!isUserUnlocked()) {
+            null
+        } else {
+            // Verified in one snapshot (upstream v1.5.1 semantics): the stored
+            // anchor wins only when it names an entry of this slot's verified
+            // playlist; otherwise fall back to the slot's active video (verified
+            // when possible, raw as a last resort to preserve legacy behavior).
+            val snapshot = readSealedSnapshotLocked()
+            val slotFileNames = snapshot.playlist.filter { it.slot == slot }.map { it.fileName }
+            val state = snapshot.blob.stateFor(slot)
+            resolveVerifiedSlotFileName(state.anchorVideoFileName, slotFileNames)
+                ?: resolveVerifiedSlotFileName(state.activeVideoFileName, slotFileNames)
+                ?: state.activeVideoFileName
+        }
     }
 
     /** Sets (or clears, on null/blank) the anchor video used for dynamic colors of [slot]. */

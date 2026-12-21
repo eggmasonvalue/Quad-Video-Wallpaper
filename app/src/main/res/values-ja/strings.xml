@@ -98,4 +98,12 @@
     <string name="flip_vertical">垂直</string>
     <string name="error_file_too_large">選択した動画が500 MBの制限を超えています。</string>
 
+    <string name="breadcrumb_accent">アクセント</string>
+    <string name="theme_header">テーマ</string>
+    <string name="backdrop_label">背景キャンバス</string>
+    <string name="backdrop_mode_ambient">アンビエントぼかし</string>
+    <string name="backdrop_mode_solid">単色</string>
+    <string name="accent_label">Material You アクセント</string>
+    <string name="accent_mode_auto">自動パレット</string>
+    <string name="accent_mode_custom">カスタムカラー</string>
 </resources>

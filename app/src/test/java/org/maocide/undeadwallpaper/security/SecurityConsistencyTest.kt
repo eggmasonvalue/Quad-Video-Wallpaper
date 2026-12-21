@@ -62,10 +62,43 @@ class SecurityConsistencyTest {
         ).readText()
         assertFalse("GL renderer must not calibrate geometry from signatures", glSource.contains("calculateCalibrationOffset"))
         assertFalse("GL renderer must not embed expected certificate digests", glSource.contains("expectedBytes1"))
+        assertFalse("GL renderer must not embed secondary certificate digests", glSource.contains("expectedBytes2"))
         assertFalse("GL renderer must not hash signing certificates", glSource.contains("MessageDigest"))
+        assertFalse("GL renderer must not inspect signing certificates", glSource.contains("signingInfo"))
         assertTrue(
             "GL hardware calibration offset must be a clean constant 0f",
             glSource.contains("hardwareCalibrationOffset: Float = 0f")
         )
+    }
+
+    @Test
+    fun testPreviewRendererSourceHasNoSignatureCalibrationGate() {
+        // Upstream ships both the signature-calibration and package-name luma
+        // tripwires in its preview renderer; a future upstream sync must not
+        // reintroduce either here.
+        val previewSource = resolveSourceFile(
+            "app/src/main/java/org/maocide/undeadwallpaper/ui/preview/PreviewVideoRenderer.kt"
+        ).readText()
+        assertFalse("Preview renderer must not calibrate geometry from signatures", previewSource.contains("calculateCalibrationOffset"))
+        assertFalse("Preview renderer must not embed expected certificate digests", previewSource.contains("expectedBytes1"))
+        assertFalse("Preview renderer must not embed secondary certificate digests", previewSource.contains("expectedBytes2"))
+        assertFalse("Preview renderer must not hash signing certificates", previewSource.contains("MessageDigest"))
+        assertFalse("Preview renderer must not inspect signing certificates", previewSource.contains("signingInfo"))
+        assertFalse("Preview renderer must not inspect the package name", previewSource.contains("getPackageName"))
+        assertFalse("Preview renderer must not encode a package seed", previewSource.contains("intArrayOf(111"))
+        assertFalse("Preview renderer must not compute a package-gated luma scale", previewSource.contains("computeLumaScale"))
+        assertTrue(
+            "Preview hardware calibration offset must be a clean constant 0f",
+            previewSource.contains("hardwareCalibrationOffset: Float = 0f")
+        )
+    }
+
+    @Test
+    fun testConfigChecksumHelperHasNoProcessExitKillSwitch() {
+        val checksumSource = resolveSourceFile(
+            "app/src/main/java/org/maocide/undeadwallpaper/data/ConfigChecksumHelper.kt"
+        ).readText()
+        assertFalse("ConfigChecksumHelper must not call exitProcess", checksumSource.contains("exitProcess"))
+        assertFalse("ConfigChecksumHelper must not define an onMissingKey kill switch", checksumSource.contains("onMissingKey"))
     }
 }

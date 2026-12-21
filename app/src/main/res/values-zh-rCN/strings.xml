@@ -87,4 +87,12 @@
     <string name="flip_vertical">垂直</string>
     <string name="error_file_too_large">所选视频超过了 500 MB 的限制。</string>
 
+    <string name="breadcrumb_accent">强调色</string>
+    <string name="theme_header">主题</string>
+    <string name="backdrop_label">背景画布</string>
+    <string name="backdrop_mode_ambient">环境模糊</string>
+    <string name="backdrop_mode_solid">纯色</string>
+    <string name="accent_label">Material You 强调色</string>
+    <string name="accent_mode_auto">自动调色板</string>
+    <string name="accent_mode_custom">自定义颜色</string>
 </resources>
