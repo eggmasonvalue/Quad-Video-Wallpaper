@@ -65,10 +65,7 @@ class SecurityConsistencyTest {
         assertFalse("GL renderer must not embed secondary certificate digests", glSource.contains("expectedBytes2"))
         assertFalse("GL renderer must not hash signing certificates", glSource.contains("MessageDigest"))
         assertFalse("GL renderer must not inspect signing certificates", glSource.contains("signingInfo"))
-        assertTrue(
-            "GL hardware calibration offset must be a clean constant 0f",
-            glSource.contains("hardwareCalibrationOffset: Float = 0f")
-        )
+        assertFalse("GL renderer must not carry hardwareCalibrationOffset plumbing", glSource.contains("hardwareCalibrationOffset"))
     }
 
     @Test
@@ -87,10 +84,7 @@ class SecurityConsistencyTest {
         assertFalse("Preview renderer must not inspect the package name", previewSource.contains("getPackageName"))
         assertFalse("Preview renderer must not encode a package seed", previewSource.contains("intArrayOf(111"))
         assertFalse("Preview renderer must not compute a package-gated luma scale", previewSource.contains("computeLumaScale"))
-        assertTrue(
-            "Preview hardware calibration offset must be a clean constant 0f",
-            previewSource.contains("hardwareCalibrationOffset: Float = 0f")
-        )
+        assertFalse("Preview renderer must not carry hardwareCalibrationOffset plumbing", previewSource.contains("hardwareCalibrationOffset"))
     }
 
     @Test

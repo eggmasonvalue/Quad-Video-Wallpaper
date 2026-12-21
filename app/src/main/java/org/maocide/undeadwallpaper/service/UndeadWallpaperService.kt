@@ -737,6 +737,7 @@ class UndeadWallpaperService : WallpaperService() {
             // But wallpaperPlayer handles the retry delay internally and calls this. We actually need to initializePlayer here.
             val isDecoderError = error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
                     error.errorCode == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
                     error.errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED
 
             if (isDecoderError) {
@@ -1456,9 +1457,17 @@ class UndeadWallpaperService : WallpaperService() {
                 // Check if player is initialized AND if the internal thread survived the sleep
                 val isThreadDead = fsm.state is EngineState.Ready && !wallpaperPlayer.isPlaybackThreadAlive
 
+                // Auto-recover from transient ErrorFallback when the wallpaper becomes
+                // visible again and a valid media URI exists on disk.
+                if (fsm.state is EngineState.ErrorFallback && currentUriOnDisk.isNotBlank() && !isSurfaceDead) {
+                    FileLogger.i(TAG, "WakeUp Check: Attempting recovery from ErrorFallback on visibility.")
+                    processEvent(EngineEvent.InitializeRequested)
+                    wasJustInitialized = true
+                }
+
                 // We only force a restart if we are in Ready state and something is corrupted.
                 val forceRestart =
-                    fsm.state is EngineState.Ready && (currentUriOnDisk != loadedVideoUriString || isSurfaceDead || isThreadDead)
+                    !wasJustInitialized && fsm.state is EngineState.Ready && (currentUriOnDisk != loadedVideoUriString || isSurfaceDead || isThreadDead)
 
                 if (forceRestart) {
                     if (isThreadDead) {

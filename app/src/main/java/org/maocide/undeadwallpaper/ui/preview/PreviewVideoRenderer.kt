@@ -59,8 +59,7 @@ class PreviewVideoRenderer(context: Context) {
     private var videoSurfaceDeferred = CompletableDeferred<Surface?>()
     private var textureId: Int = 0
 
-    // Clean rendering: no package/signature calibration. Full luma, zero offset.
-    private val hardwareCalibrationOffset: Float = 0f
+    // Clean rendering: full luma.
     private val effectiveLumaScale: Float = 1.0f
 
     @Volatile
@@ -309,11 +308,10 @@ class PreviewVideoRenderer(context: Context) {
     }
 
     private fun drawFrame() {
-        val calFactor = ColorMathHelper.computeCalibrationAttenuation(hardwareCalibrationOffset)
         GLES20.glClearColor(
-            readBuffer.clearR * calFactor,
-            readBuffer.clearG * calFactor,
-            readBuffer.clearB * calFactor,
+            readBuffer.clearR,
+            readBuffer.clearG,
+            readBuffer.clearB,
             1.0f
         )
         GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT or GLES20.GL_COLOR_BUFFER_BIT)
@@ -325,7 +323,6 @@ class PreviewVideoRenderer(context: Context) {
                 brightness = readBuffer.brightness,
                 contrast = readBuffer.contrast,
                 saturation = readBuffer.saturation,
-                hardwareCalibrationOffset = hardwareCalibrationOffset,
                 baseProgramId = programId
             )
         }
@@ -363,7 +360,6 @@ class PreviewVideoRenderer(context: Context) {
             logicalScreenWidth = viewportWidth,
             logicalScreenHeight = viewportHeight,
             transforms = readBuffer,
-            hardwareCalibrationOffset = hardwareCalibrationOffset,
             scratchProjectionMatrix = projectionMatrix,
             scratchViewMatrix = viewMatrix
         )
@@ -374,8 +370,7 @@ class PreviewVideoRenderer(context: Context) {
             viewportHeight = viewportHeight,
             logicalScreenWidth = viewportWidth,
             logicalScreenHeight = viewportHeight,
-            transforms = readBuffer,
-            hardwareCalibrationOffset = hardwareCalibrationOffset
+            transforms = readBuffer
         )
     }
 

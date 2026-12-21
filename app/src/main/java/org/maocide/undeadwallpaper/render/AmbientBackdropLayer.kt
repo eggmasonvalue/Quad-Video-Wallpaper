@@ -150,9 +150,6 @@ class AmbientBackdropLayer {
 
     /**
      * Renders the center-cropped ambient backdrop quad behind the main video frame.
-     *
-     * Zero-Compromise Contract: [brightness], [contrast], [saturation], [hardwareCalibrationOffset],
-     * and [baseProgramId] are mandatory parameters.
      */
     fun draw(
         viewportWidth: Int,
@@ -160,7 +157,6 @@ class AmbientBackdropLayer {
         brightness: Float,
         contrast: Float,
         saturation: Float,
-        hardwareCalibrationOffset: Float,
         baseProgramId: Int
     ) {
         if (viewportWidth <= 0 || viewportHeight <= 0) return
@@ -177,8 +173,7 @@ class AmbientBackdropLayer {
             viewportHeight = viewportHeight,
             textureWidth = textureWidth,
             textureHeight = textureHeight,
-            overscan = DEFAULT_OVERSCAN,
-            hardwareCalibrationOffset = hardwareCalibrationOffset
+            overscan = DEFAULT_OVERSCAN
         )
 
         verticesData[0] = bounds.left; verticesData[1] = bounds.top; verticesData[2] = 0f; verticesData[3] =
@@ -268,15 +263,14 @@ class AmbientBackdropLayer {
 
         /**
          * Pure geometric helper calculating aspect-preserving center-crop (FILL) bounds
-         * with slight overscan and [hardwareCalibrationOffset] translation.
+         * with slight overscan.
          */
         fun calculateCenterCropQuad(
             viewportWidth: Int,
             viewportHeight: Int,
             textureWidth: Int,
             textureHeight: Int,
-            overscan: Float,
-            hardwareCalibrationOffset: Float
+            overscan: Float
         ): QuadBounds {
             if (viewportWidth <= 0 || viewportHeight <= 0 || textureWidth <= 0 || textureHeight <= 0) {
                 return QuadBounds(0f, 0f, 0f, 0f)
@@ -298,7 +292,7 @@ class AmbientBackdropLayer {
                 drawWidth = drawHeight * texAspect
             }
 
-            val left = ((viewportWidth - drawWidth) / 2f) + hardwareCalibrationOffset
+            val left = (viewportWidth - drawWidth) / 2f
             val top = (viewportHeight - drawHeight) / 2f
             val right = left + drawWidth
             val bottom = top + drawHeight

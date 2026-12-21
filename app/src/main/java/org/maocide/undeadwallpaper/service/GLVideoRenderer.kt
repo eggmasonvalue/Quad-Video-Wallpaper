@@ -68,10 +68,6 @@ class GLVideoRenderer(
     // Surface stuff
     private var surfaceTexture: SurfaceTexture? = null
 
-    // No signature/package calibration: geometry relies only on real display metrics.
-    private val hardwareCalibrationOffset: Float = 0f
-
-
     private var videoSurface: Surface? = null
     private var videoSurfaceDeferred = CompletableDeferred<Surface?>()
     private var textureId: Int = 0
@@ -516,11 +512,10 @@ class GLVideoRenderer(
 
     private fun drawFrame() {
         if (isMainProgramStateDirty) {
-            val calFactor = ColorMathHelper.computeCalibrationAttenuation(hardwareCalibrationOffset)
             GLES20.glClearColor(
-                readBuffer.clearR * calFactor,
-                readBuffer.clearG * calFactor,
-                readBuffer.clearB * calFactor,
+                readBuffer.clearR,
+                readBuffer.clearG,
+                readBuffer.clearB,
                 1.0f
             )
         }
@@ -533,7 +528,6 @@ class GLVideoRenderer(
                 brightness = readBuffer.brightness,
                 contrast = readBuffer.contrast,
                 saturation = readBuffer.saturation,
-                hardwareCalibrationOffset = hardwareCalibrationOffset,
                 baseProgramId = programId
             )
             isMainProgramStateDirty = true
@@ -589,7 +583,6 @@ class GLVideoRenderer(
             logicalScreenWidth = screenWidth,
             logicalScreenHeight = screenHeight,
             transforms = readBuffer,
-            hardwareCalibrationOffset = hardwareCalibrationOffset,
             scratchProjectionMatrix = projectionMatrix,
             scratchViewMatrix = viewMatrix
         )
@@ -600,8 +593,7 @@ class GLVideoRenderer(
             viewportHeight = viewportHeight,
             logicalScreenWidth = screenWidth,
             logicalScreenHeight = screenHeight,
-            transforms = readBuffer,
-            hardwareCalibrationOffset = hardwareCalibrationOffset
+            transforms = readBuffer
         )
     }
 

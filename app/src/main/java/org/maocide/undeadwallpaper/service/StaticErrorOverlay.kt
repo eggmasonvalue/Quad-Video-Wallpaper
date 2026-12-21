@@ -128,11 +128,16 @@ class StaticErrorOverlay(private val context: Context) {
         }
         if (textureId == 0 || programId == 0 || viewportWidth == 0 || viewportHeight == 0) return
 
-        // Fullscreen draw: the neutral error frame stretches to any aspect ratio.
-        val left = 0f
-        val top = 0f
-        val right = viewportWidth.toFloat()
-        val bottom = viewportHeight.toFloat()
+        // Uniform dark charcoal backdrop across the entire surface so the
+        // centered card is never stretched to match tall/landscape viewports.
+        GLES20.glClearColor(BG_R, BG_G, BG_B, 1.0f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+
+        val quad = calculateCardQuad(viewportWidth, viewportHeight)
+        val left = quad.left
+        val top = quad.top
+        val right = quad.right
+        val bottom = quad.bottom
 
         verticesData[0] = left;  verticesData[1] = top;    verticesData[2] = 0f; verticesData[3] = 0f; verticesData[4] = 0f
         verticesData[5] = right; verticesData[6] = top;    verticesData[7] = 0f; verticesData[8] = 1f; verticesData[9] = 0f
@@ -143,6 +148,9 @@ class StaticErrorOverlay(private val context: Context) {
         vertices.put(verticesData).position(0)
 
         Matrix.orthoM(orthoMatrix, 0, 0f, viewportWidth.toFloat(), viewportHeight.toFloat(), 0f, -1f, 1f)
+
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
 
         GLES20.glUseProgram(programId)
 
@@ -165,6 +173,7 @@ class StaticErrorOverlay(private val context: Context) {
         GLES20.glDisableVertexAttribArray(positionHandle)
         GLES20.glDisableVertexAttribArray(textureCoordHandle)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        GLES20.glDisable(GLES20.GL_BLEND)
 
         // Always restore TEXTURE0 and the main video program
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -199,57 +208,83 @@ class StaticErrorOverlay(private val context: Context) {
         return shader
     }
 
+    data class CardQuad(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float
+    )
+
     companion object {
-        private const val BITMAP_WIDTH = 540
-        private const val BITMAP_HEIGHT = 960
+        // #131316 background clear color
+        private const val BG_R = 0x13 / 255f
+        private const val BG_G = 0x13 / 255f
+        private const val BG_B = 0x16 / 255f
+
+        internal const val BITMAP_WIDTH = 960
+        internal const val BITMAP_HEIGHT = 280
+        private const val CARD_ASPECT = BITMAP_WIDTH.toFloat() / BITMAP_HEIGHT.toFloat()
 
         /**
-         * Builds the neutral dark error frame programmatically — no drawable
-         * or raw media asset is required.
+         * Computes a centered, aspect-ratio-preserving quad for the error card so
+         * text is never stretched on tall, wide, or foldable viewports.
+         */
+        fun calculateCardQuad(viewportWidth: Int, viewportHeight: Int): CardQuad {
+            if (viewportWidth <= 0 || viewportHeight <= 0) {
+                return CardQuad(0f, 0f, 0f, 0f)
+            }
+            val minDim = minOf(viewportWidth, viewportHeight).toFloat()
+            val cardWidth = minOf(viewportWidth * 0.84f, minDim * 0.84f)
+            val cardHeight = cardWidth / CARD_ASPECT
+            val left = (viewportWidth - cardWidth) / 2f
+            val top = (viewportHeight - cardHeight) / 2f
+            return CardQuad(left, top, left + cardWidth, top + cardHeight)
+        }
+
+        /**
+         * Builds a crisp, high-resolution error card bitmap with transparent
+         * corners — rendered centered over the dark clear color without stretching.
          */
         fun createErrorBitmap(): Bitmap {
             val bitmap = Bitmap.createBitmap(BITMAP_WIDTH, BITMAP_HEIGHT, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            canvas.drawColor(Color.parseColor("#131316"))
+            canvas.drawColor(Color.TRANSPARENT)
 
-            val density = BITMAP_WIDTH / 540f
-            val cardMargin = 48f * density
+            val inset = 8f
+            val cardRect = RectF(
+                inset,
+                inset,
+                BITMAP_WIDTH - inset,
+                BITMAP_HEIGHT - inset
+            )
+            val cornerRadius = 48f
             val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#1F1F23")
+                color = Color.parseColor("#1E1F23")
                 style = Paint.Style.FILL
             }
             val cardStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#3C4043")
+                color = Color.parseColor("#35373D")
                 style = Paint.Style.STROKE
-                strokeWidth = 2f * density
+                strokeWidth = 3f
             }
-            val cardTop = BITMAP_HEIGHT * 0.38f
-            val cardHeight = 200f * density
-            val cardRect = RectF(
-                cardMargin,
-                cardTop,
-                BITMAP_WIDTH - cardMargin,
-                cardTop + cardHeight
-            )
-            val cornerRadius = 24f * density
             canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, cardPaint)
             canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, cardStroke)
 
-            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#E3E3E3")
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                textSize = 34f * density
+            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+                color = Color.parseColor("#E8EAED")
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                textSize = 46f
                 textAlign = Paint.Align.CENTER
             }
-            val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val subPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
                 color = Color.parseColor("#9AA0A6")
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-                textSize = 22f * density
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                textSize = 31f
                 textAlign = Paint.Align.CENTER
             }
             val centerX = BITMAP_WIDTH / 2f
-            canvas.drawText("Video unavailable", centerX, cardTop + 84f * density, titlePaint)
-            canvas.drawText("Pick a video in Video Wallpaper", centerX, cardTop + 124f * density, subPaint)
+            canvas.drawText("Video unavailable", centerX, 126f, titlePaint)
+            canvas.drawText("Open Video Wallpaper to choose a video", centerX, 186f, subPaint)
             return bitmap
         }
     }
